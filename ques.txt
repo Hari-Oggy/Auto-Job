@@ -1,0 +1,23 @@
+Resume template look-and-feel: Should the default ats_classic mirror a modern Indian tech resume (Times New Roman, dense bullets) or a Western modern style (Calibri/Inter, generous whitespace)? 
+Both must be ATS-safe.
+
+Storage of generated PDFs: Should they live in storage/resumes/ on the local filesystem (current proposal), or in a user-configurable cloud path (Google Drive, S3) from v1?
+local filesystem storage/resume
+
+Multiple simultaneous portal runs: Should the CLI support a single-portal-at-a-time model (simpler) or a multi-portal concurrent model (more complex, requires IP isolation)?
+single portal at time is good .
+
+Review-then-send UX: Default to fully automated (no human in the loop) or --require-review pause after generation, before send? 
+For Phase 4 launch I'd recommend --require-review default.
+
+Daily cap default: 100 emails/day is well under Gmail's 500 free limit. Comfortable or too high for first run?
+default 100 to 200 email is good  free limit per day.
+
+Naukri scope: Do you want me to build a real Naukri apply path given the ToS risk, or only search + export to a "review queue" UI?
+inital stage focus on technopark and infopark .
+
+AI provider default: If you don't have a strong preference, I'd recommend Anthropic Claude Haiku 4.5 for cost/quality balance, with OpenAI GPT-4o-mini as fallback.
+openapi compatible . in intial developement i use nvidia freeenpoint model like minimaxai/minimax-m3 or Glm5.1
+
+Internationalization: Any portals requiring non-English JDs (e.g., German StepStone, French APEC) in v1, or English-only?
+English only
