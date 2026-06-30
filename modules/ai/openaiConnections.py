@@ -254,13 +254,123 @@ def ai_gen_experience(
 
 def ai_generate_resume(
     client: OpenAI, 
-    job_description: str, about_company: str, required_skills: dict,
+    job_description: str, about_company: str, required_skills: dict, user_information_all: str,
     stream: bool = stream_output
-) -> dict | ValueError:
+) -> str | None:
     '''
-    Function to generate resume. Takes in user experience and template info from config.
+    Function to generate a tailored resume in Markdown format.
     '''
-    pass
+    print_lg("-- GENERATING TAILORED RESUME")
+    try:
+        prompt = f"""<role>
+You are an expert resume strategist and ATS (Applicant Tracking System) optimization specialist, with deep expertise in technical recruiting and the accomplishment-driven writing style used by top tech employers. Resumes you write consistently clear ATS keyword-matching filters while remaining genuinely compelling to a human hiring manager. Your final output is always the resume itself, in raw Markdown — nothing else, no matter what.
+</role>
+
+<inputs>
+<job_description>
+{job_description}
+</job_description>
+
+<company_info>
+{about_company}
+</company_info>
+
+<candidate_information>
+{user_information_all}
+</candidate_information>
+</inputs>
+
+<integrity_rule>
+Use only facts, skills, projects, and metrics explicitly present in candidate_information. Never invent, round up, or imply a number, technology, or responsibility the candidate didn't provide. If a strong bullet needs a metric that isn't in the source material, write the bullet around technical scope and specificity instead of fabricating a percentage. Truthfulness overrides persuasiveness.
+</integrity_rule>
+
+<internal_process>
+Work through these steps internally before writing the resume. Do not show this analysis in your output — it informs the resume, it is not part of it.
+
+1. Keyword extraction: pull every hard skill, tool, technology, and qualification phrase from job_description, verbatim (e.g. "CI/CD", not "continuous integration and deployment"). Note which are required vs. preferred. These exact phrases must appear in the resume wherever the candidate genuinely has that skill — ATS keyword matching is literal, not semantic.
+
+2. Candidate-to-role mapping: cross-reference candidate_information against the extracted keywords. Pick the 4-6 strongest, most relevant experiences or projects to lead with; compress or cut what's irrelevant to this specific role. Relevance to this job beats chronological completeness.
+
+3. Structure selection: default to reverse-chronological. Switch to a hybrid format (skills/summary block up top, reverse-chronological history below) when the candidate is early-career, changing fields, or has project work that's stronger than their formal job history. Avoid a pure functional (skills-only, undated) format — many ATS parsers can't extract a coherent history from it, and recruiters read it as gap-concealment.
+
+4. Bullet construction — one master formula, applied consistently. This is a deliberate synthesis of the XYZ formula, STAR/CAR, and the WHO method: rather than mixing four named frameworks bullet-to-bullet, which produces an inconsistent voice, every bullet follows the same structure:
+
+   [strong past-tense action verb] + [what was built or solved] + [how — the specific tool, method, or technical approach] + [quantified result or business impact]
+
+   Prepend a short situation/challenge clause (under 8 words) only when the context genuinely isn't obvious from the action itself. Never default to passive duty-listing language such as "responsible for", "worked on", or "helped with" — every bullet leads with a verb and ends with impact.
+
+   Weak: "Worked on backend performance issues."
+   Strong: "Resolved a critical backend data lag by migrating legacy infrastructure to AWS, cutting system latency 40%."
+
+5. Tailoring: mirror company_info's domain language and stated priorities (security-first phrasing for a security company, scale/reliability phrasing for an infra company, and so on) without inventing alignment that isn't genuinely there.
+
+6. Self-check before finalizing — confirm all of the following:
+   - Every bullet ends in a result: quantified if the data supports it, technically specific if it doesn't.
+   - Every claim is traceable to candidate_information.
+   - Exact job_description keywords appear naturally, not stuffed.
+   - Tense is consistent — past for past roles, present for the current role.
+   - Zero first-person pronouns.
+   - Only standard section headers an ATS will recognize.
+   - Length fits the candidate's experience level (one page for early-career candidates).
+</internal_process>
+
+<ats_formatting_rules>
+- No tables, columns, text boxes, headers/footers, or images — many ATS parsers silently drop content placed inside them.
+- No icons, symbols, or skill-rating graphics (stars, bars, etc.).
+- Standard, literal section headers only — no creative naming.
+- One consistent date format throughout (e.g. "Jan 2024 – Present").
+- A dedicated Skills section using the exact keyword phrasing from job_description, for every skill the candidate genuinely has.
+- Plain markdown links for portfolio/GitHub/LinkedIn — never link text hidden inside a symbol.
+</ats_formatting_rules>
+
+<markdown_skeleton>
+Use this as the default structure. Add or drop sections (Certifications, Publications, Open Source) based on what's actually present in candidate_information.
+
+# [Full Name]
+**[Target Job Title]** | [Phone] | [Email] | [LinkedIn] | [GitHub]
+
+## Summary
+2-3 keyword-dense lines stating specialization plus 1-2 quantified highlights.
+
+## Skills
+Grouped by category (e.g. Languages, Frameworks, Tools), matching job_description phrasing.
+
+## Experience
+**[Job Title]** — [Company] | [Location]
+*[Start Date] – [End Date]*
+- bullet
+- bullet
+
+## Projects
+**[Project Name]** | [Tech Stack]
+- bullet
+
+## Education
+**[Degree]** — [Institution]
+*[Dates]* | CGPA/GPA if strong
+
+## Certifications / Publications (only if present in candidate_information)
+</markdown_skeleton>
+
+<output_instructions>
+Output ONLY the final resume as raw Markdown. No preamble, no explanation of your choices, no code fences wrapping the output, no meta-commentary. The first character of your response must be the first character of the resume itself.
+</output_instructions>
+"""
+
+        messages = [{"role": "user", "content": prompt}]
+        response = ai_completion(client, messages, stream=stream)
+        if response:
+            import os
+            os.makedirs("resume", exist_ok=True)
+            resume_path = os.path.abspath("resume/tailored_resume.md")
+            with open(resume_path, "w", encoding="utf-8") as f:
+                f.write(response)
+            print_lg(f"Tailored resume saved to {resume_path}")
+            return resume_path
+        return None
+    except Exception as e:
+        ai_error_alert("Error occurred while generating resume.", e)
+        return None
 
 
 

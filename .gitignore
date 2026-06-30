@@ -17,3 +17,6 @@ apikeys.py
 technopark/*
 resume/*
 screenshot/
+
+*.md
+.agents/

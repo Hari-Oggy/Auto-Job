@@ -10,7 +10,7 @@
 default_resume_path = "resume/Hareesh_T_SoftwareOne_SOC_Analyst.pdf"      # (In Development)
 
 # What do you want to answer for questions that ask about years of experience you have, this is different from current_experience? 
-years_of_experience = "0"          # A number in quotes Eg: "0","1","2","3","4", etc.
+years_of_experience = "1"          # A number in quotes Eg: "0","1","2","3","4", etc.
 
 # Do you need visa sponsorship now or in future?
 require_visa = "No"               # "Yes" or "No"
@@ -83,7 +83,29 @@ Note: If left empty as "", the tool will not answer the question. However, note 
 
 # Your cover letter in quotes, use \n to add line breaks if using single quotes "Cover Letter".You can skip \n if using triple quotes """Cover Letter""" (This question makes sense though)
 cover_letter = """
-Cover Letter
+Dear Hiring Team,
+
+I am writing to express my interest in the {{JOB_TITLE}} opportunity at {{COMPANY_NAME}}. I am currently pursuing a Master of Computer Applications (MCA) with a specialization in Artificial Intelligence and Machine Learning at Amrita Vishwa Vidyapeetham.
+
+Through academic projects, personal initiatives, and open-source contributions, I have gained hands-on experience in software development, backend engineering, AI-powered applications, cloud technologies, and automation. I have built projects involving REST APIs, databases, containerized applications, CI/CD workflows, and modern development tools, which have strengthened my problem-solving abilities and understanding of software engineering best practices.
+
+I enjoy learning new technologies and adapting to different technical environments. Beyond personal projects, I actively contribute to open-source software, where I have successfully contributed code to Rust-based projects. Working with real-world codebases has improved my collaboration, debugging, testing, and version control skills while reinforcing the importance of writing clean, maintainable code.
+
+I am seeking an opportunity where I can contribute, learn from experienced engineers, and continue growing as a developer. I am confident that my enthusiasm for continuous learning, strong technical foundation, and commitment to delivering quality software would allow me to make a positive contribution to your team.
+
+Thank you for considering my application. I would welcome the opportunity to discuss how my skills and passion for technology can contribute to your organization.
+
+Sincerely,
+
+Hareesh T
+
+Email: hareesh9320@gmail.com
+
+GitHub: https://github.com/Hari-Oggy
+
+website: https://hareeshdev.vercel.app/
+
+LinkedIn: https://linkedin.com/in/hareesh-t-081aa8244
 """
 ##> ------ Dheeraj Deshwal : dheeraj9811 Email:dheeraj20194@iiitd.ac.in/dheerajdeshwal9811@gmail.com - Feature ------
 
