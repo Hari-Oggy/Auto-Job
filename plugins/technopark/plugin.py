@@ -89,17 +89,32 @@ class TechnoparkPlugin(JobSourcePlugin):
         except:
             pass
 
-        # Look for mailto: or plain text email
-        mailtos = re.findall(r'href="mailto:([^"]+)"', page_source)
-        if mailtos:
-            job.hr_email = mailtos[0]
-        else:
-            emails = re.findall(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', page_source)
-            emails = [e for e in emails if not e.endswith(('.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'))]
-            if emails:
-                job.hr_email = emails[0]
+        # Check for external apply links
+        try:
+            apply_links = self.driver.find_elements(By.XPATH, "//a[contains(translate(text(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'apply')]")
+            for link in apply_links:
+                href = link.get_attribute("href")
+                if href and "mailto:" not in href and "technopark" not in href:
+                    job.apply_url = href
+                    job.apply_type = ApplyType.EXTERNAL_LINK
+                    break
+        except:
+            pass
+
+        if job.apply_type == ApplyType.UNSUPPORTED:
+            # Look for mailto: or plain text email
+            mailtos = re.findall(r'href="mailto:([^"]+)"', page_source)
+            if mailtos:
+                job.hr_email = mailtos[0]
+                job.apply_type = ApplyType.EMAIL
             else:
-                job.hr_email = None
+                emails = re.findall(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', page_source)
+                emails = [e for e in emails if not e.endswith(('.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'))]
+                if emails:
+                    job.hr_email = emails[0]
+                    job.apply_type = ApplyType.EMAIL
+                else:
+                    job.hr_email = None
         return job
 
     async def apply_in_platform(self, job: Job, profile: dict) -> str:

@@ -21,15 +21,22 @@ def send_job_application_email(to_email: str, subject: str, body: str, resume_pa
 
     # Attach resume if provided
     if resume_path and os.path.exists(resume_path):
+        import mimetypes
         with open(resume_path, 'rb') as f:
-            pdf_data = f.read()
-            pdf_name = os.path.basename(resume_path)
+            file_data = f.read()
+            file_name = os.path.basename(resume_path)
             
+        ctype, encoding = mimetypes.guess_type(resume_path)
+        if ctype is None or encoding is not None:
+            # No guess could be made, or the file is encoded (compressed)
+            ctype = 'application/octet-stream'
+        maintype, subtype = ctype.split('/', 1)
+
         msg.add_attachment(
-            pdf_data,
-            maintype='application',
-            subtype='pdf',
-            filename=pdf_name
+            file_data,
+            maintype=maintype,
+            subtype=subtype,
+            filename=file_name
         )
     else:
         print_lg(f"Warning: Resume not found at {resume_path} or not provided.")

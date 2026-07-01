@@ -192,14 +192,14 @@ def ai_extract_skills(client: OpenAI, job_description: str, stream: bool = strea
         prompt = extract_skills_prompt.format(job_description)
 
         messages = [{"role": "user", "content": prompt}]
-        ##> ------ Dheeraj Deshwal : dheeraj20194@iiitd.ac.in/dheerajdeshwal9811@gmail.com - Bug fix ------
+
         return ai_completion(client, messages, response_format=extract_skills_response_format, stream=stream)
     ##<
     except Exception as e:
         ai_error_alert(f"Error occurred while extracting skills from job description. {apiCheckInstructions}", e)
 
 
-##> ------ Dheeraj Deshwal : dheeraj9811 Email:dheeraj20194@iiitd.ac.in/dheerajdeshwal9811@gmail.com - Feature ------
+
 def ai_answer_question(
     client: OpenAI, 
     question: str, options: list[str] | None = None, question_type: Literal['text', 'textarea', 'single_select', 'multiple_select'] = 'text', 
@@ -255,12 +255,21 @@ def ai_gen_experience(
 def ai_generate_resume(
     client: OpenAI, 
     job_description: str, about_company: str, required_skills: dict, user_information_all: str,
-    stream: bool = stream_output
+    stream: bool = stream_output,
+    resume_format: str = "latex", # options: "markdown", "latex", "rendercv"
+    latex_template_path: str = None
 ) -> str | None:
     '''
-    Function to generate a tailored resume in Markdown format.
+    Function to generate a tailored resume in specified format (markdown, latex, rendercv).
     '''
-    print_lg("-- GENERATING TAILORED RESUME")
+    if resume_format == "latex" and latex_template_path:
+        from modules.ai.resume_latex_builder import generate_latex_resume_docker
+        return generate_latex_resume_docker(client, job_description, about_company, user_information_all, latex_template_path)
+    elif resume_format == "rendercv":
+        from modules.ai.resume_latex_builder import generate_rendercv_resume
+        return generate_rendercv_resume(client, job_description, about_company, user_information_all)
+        
+    print_lg("-- GENERATING TAILORED RESUME (MARKDOWN)")
     try:
         prompt = f"""<role>
 You are an expert resume strategist and ATS (Applicant Tracking System) optimization specialist, with deep expertise in technical recruiting and the accomplishment-driven writing style used by top tech employers. Resumes you write consistently clear ATS keyword-matching filters while remaining genuinely compelling to a human hiring manager. Your final output is always the resume itself, in raw Markdown — nothing else, no matter what.
@@ -409,8 +418,41 @@ def ai_evaluate_resume(
 
 def ai_check_job_relevance(
     client: OpenAI, 
-    job_description: str, about_company: str,
+    job_title: str,
+    job_description: str, 
+    about_company: str,
+    user_information_all: str,
     stream: bool = stream_output
 ) -> dict:
-    pass
-#>
+    """
+    Evaluates if the job is semantically relevant to the candidate's profile.
+    Returns {"relevant": bool, "reason": str}
+    """
+    print_lg("-- CHECKING JOB RELEVANCE")
+    try:
+        prompt = f"""You are a recruiter evaluating if a job is a good fit for a candidate.
+        
+Candidate Profile:
+{user_information_all}
+
+Job Title: {job_title}
+Company: {about_company}
+
+Job Description:
+{job_description}
+
+Is this job a reasonable match for the candidate's skills and experience?
+Reply strictly in JSON format:
+{{"relevant": true/false, "reason": "1-sentence explanation"}}
+"""
+        messages = [{"role": "user", "content": prompt}]
+        response = ai_completion(client, messages, response_format={"type": "json_object"}, stream=False)
+        
+        if isinstance(response, dict):
+            return response
+            
+        import json
+        return json.loads(response)
+    except Exception as e:
+        print_lg(f"Error checking relevance: {e}")
+        return {"relevant": True, "reason": "Fallback due to error"}

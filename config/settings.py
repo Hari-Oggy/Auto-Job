@@ -36,11 +36,29 @@ stop_date_cycle_at_24hr = True      # True or False, Note: True or False are cas
 
 # >>>>>>>>>>> RESUME GENERATOR (Experimental & In Development) <<<<<<<<<<<
 
+# Choose how the resume should be generated or fetched.
+# Options:
+# "static_folder" -> Fetches pre-compiled PDF from `all resumes/<search_keyword>/resume.pdf` (Recommended, Safer & Faster)
+# "dynamic_ai"    -> Generates a new resume on-the-fly using AI for every job application
+resume_strategy = "dynamic_ai"
+
 # Give the path to the folder where all the generated resumes are to be stored
 generated_resume_path = "all resumes/" # (In Development)
 
+# Select format for AI generated tailored resumes:
+# Options: "latex", "rendercv", "markdown"
+# Note: "latex" requires Docker or a local LaTeX distribution.
+# "rendercv" requires the rendercv python package (installed via pyproject.toml).
+# "markdown" will generate a raw .md file, but we will convert it to a basic PDF if possible.
+resume_format = "rendercv"
 
 
+
+# >>>>>>>>>>> BROWSER AGENT (Universal ATS Form Filler) <<<<<<<<<<<
+
+# Maximum number of observe-decide-act loop iterations before the agent stops.
+# This is a safety limit to prevent infinite loops. 30 is usually more than enough.
+agent_max_steps = 30
 
 
 # >>>>>>>>>>> Global Settings <<<<<<<<<<<
