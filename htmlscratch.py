@@ -20,7 +20,7 @@ from modules.helpers import print_lg
 # ── Assemble applicant data from existing configs ──────────────────
 
 from config.personals import (
-    first_name, middle_name, last_name, phone_number,
+    first_name, middle_name, last_name, email, phone_number, ats_password,
     current_city, street, state, zipcode, country,
     gender, ethnicity, disability_status, veteran_status,
 )
@@ -38,7 +38,8 @@ applicant_data = {
     "middleName": middle_name,
     "lastName": last_name,
     "fullName": f"{first_name} {middle_name} {last_name}".replace("  ", " ").strip(),
-    "email": "hareesh9320@gmail.com",
+    "email": email,
+    "password": ats_password,
     "phone": phone_number,
     "city": current_city,
     "street": street,
@@ -72,7 +73,8 @@ from modules.open_chrome import driver
 
 # ── Determine target URL ───────────────────────────────────────────
 
-DEFAULT_URL = "https://waydot.greythr.com/hire/jobs/full-stack-developer"
+# DEFAULT_URL = "https://waydot.greythr.com/hire/jobs/full-stack-developer"
+DEFAULT_URL="https://slihrms.wd3.myworkdayjobs.com/en-US/Linxon/job/IN.TN.Chennai.IndiQube-Alpine%2C-Jawaharlal-Nehru-Road%2C-Block-No.-4%2C-SIDCO-Industrial-Estate.Guindy/Security-Engineer---Cloud-and-Infrastructure_R-158821-2/apply/autofillWithResume?source=Indeed"
 
 if len(sys.argv) > 1:
     target_url = sys.argv[1]

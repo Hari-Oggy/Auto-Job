@@ -78,8 +78,15 @@ class ActionExecutor:
             self.driver.execute_script("arguments[0].click();", element)
         return f"Clicked: {selector}"
 
+    def _human_type(self, element, text: str) -> None:
+        """Type text character by character with human-like delays (copied from AutoApply)."""
+        import random
+        for char in text:
+            element.send_keys(char)
+            time.sleep(random.uniform(0.03, 0.08))
+
     def _fill(self, selector: str, value: str) -> str:
-        """Scroll into view, clear existing text, type new value."""
+        """Scroll into view, clear existing text, type new value with human delays."""
         element = self._find(selector)
         self._scroll_into_view(element)
         try:
@@ -88,7 +95,8 @@ class ActionExecutor:
             # Some fields don't support .clear(); select-all + delete instead
             element.send_keys(Keys.CONTROL + "a")
             element.send_keys(Keys.DELETE)
-        element.send_keys(value)
+        
+        self._human_type(element, value)
         return f"Filled '{selector}' with '{value}'"
 
     def _select_dropdown(self, selector: str, value: str) -> str:

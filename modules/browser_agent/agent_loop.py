@@ -92,7 +92,29 @@ def run_agent(driver, url: str, applicant_data: dict, ai_client, max_steps: int 
     for step in range(1, max_steps + 1):
         print_lg(f"\n[Agent] ── Step {step}/{max_steps} ──")
 
-        # 4a. Inject JS and capture page state
+        # 4a. CAPTCHA Check (adapted from AutoApply)
+        try:
+            captcha_indicators = [
+                "iframe[src*='captcha']",
+                "iframe[src*='recaptcha']",
+                "#captcha",
+                ".g-recaptcha",
+                "[data-sitekey]",
+            ]
+            for selector in captcha_indicators:
+                if driver.find_elements("css selector", selector):
+                    print_lg("[Agent] 🚨 CAPTCHA detected! Pausing for manual intervention...")
+                    try:
+                        from tkinter import messagebox
+                        messagebox.showwarning("CAPTCHA Detected", "Please solve the CAPTCHA in the browser window, then click OK to continue the automation.")
+                    except:
+                        input("🚨 CAPTCHA Detected! Please solve it in the browser, then press Enter here to continue...")
+                    time.sleep(2)
+                    break
+        except Exception:
+            pass
+
+        # 4b. Inject JS and capture page state
         try:
             page_state = driver.execute_script(analyze_js)
             if isinstance(page_state, str):
