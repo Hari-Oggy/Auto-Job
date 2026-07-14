@@ -1,11 +1,12 @@
 """
 Universal ATS Browser Agent — Launcher
 
-Thin entry point that assembles applicant data from existing config
-and kicks off the observe-decide-act agent loop.
+Thin entry point that kicks off the observe-decide-act agent loop.
+Applicant data is loaded via the shared config/applicant_profile.py module
+to avoid duplication with run_portal_bot.py.
 
 Usage:
-    uv run htmlscratch.py                          # Uses the default URL
+    uv run htmlscratch.py                          # Requires DEFAULT_URL to be set below
     uv run htmlscratch.py https://example.com/job  # Uses a custom URL
 """
 
@@ -17,55 +18,13 @@ sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 from modules.helpers import print_lg
 
-# ── Assemble applicant data from existing configs ──────────────────
-
-from config.personals import (
-    first_name, middle_name, last_name, email, phone_number, ats_password,
-    current_city, street, state, zipcode, country,
-    gender, ethnicity, disability_status, veteran_status,
-)
-from config.questions import (
-    default_resume_path, years_of_experience, require_visa,
-    website, linkedIn, us_citizenship, desired_salary, current_ctc,
-    notice_period, linkedin_headline, linkedin_summary,
-    cover_letter, user_information_all, recent_employer,
-    confidence_level,
-)
+# ── Load applicant data from single shared source ──────────────────
+# config/applicant_profile.py is the single source of truth for applicant data.
+# Both htmlscratch.py and run_portal_bot.py use this to stay in sync.
+from config.applicant_profile import build_applicant_data
 from config.settings import agent_max_steps
 
-applicant_data = {
-    "firstName": first_name,
-    "middleName": middle_name,
-    "lastName": last_name,
-    "fullName": f"{first_name} {middle_name} {last_name}".replace("  ", " ").strip(),
-    "email": email,
-    "password": ats_password,
-    "phone": phone_number,
-    "city": current_city,
-    "street": street,
-    "state": state,
-    "zipcode": zipcode,
-    "country": country,
-    "resumePath": os.path.abspath(default_resume_path),
-    "yearsOfExperience": years_of_experience,
-    "requireVisa": require_visa,
-    "website": website,
-    "linkedIn": linkedIn,
-    "citizenship": us_citizenship,
-    "desiredSalary": str(desired_salary),
-    "currentCTC": str(current_ctc),
-    "noticePeriod": str(notice_period),
-    "headline": linkedin_headline,
-    "summary": linkedin_summary,
-    "coverLetter": cover_letter,
-    "recentEmployer": recent_employer,
-    "confidenceLevel": confidence_level,
-    "gender": gender,
-    "ethnicity": ethnicity,
-    "disabilityStatus": disability_status,
-    "veteranStatus": veteran_status,
-    "userProfile": user_information_all,
-}
+applicant_data = build_applicant_data()
 
 # ── Setup browser ──────────────────────────────────────────────────
 
@@ -73,19 +32,29 @@ from modules.open_chrome import driver
 
 # ── Determine target URL ───────────────────────────────────────────
 
-# DEFAULT_URL = "https://waydot.greythr.com/hire/jobs/full-stack-developer"
-DEFAULT_URL="https://slihrms.wd3.myworkdayjobs.com/en-US/Linxon/job/IN.TN.Chennai.IndiQube-Alpine%2C-Jawaharlal-Nehru-Road%2C-Block-No.-4%2C-SIDCO-Industrial-Estate.Guindy/Security-Engineer---Cloud-and-Infrastructure_R-158821-2/apply/autofillWithResume?source=Indeed"
+# Default URL to navigate to when no argument is passed.
+# Change this to your desired ATS/job application URL.
+# DEFAULT_URL = "https://technopark.org/job-search"
+# DEFAULT_URL = "https://slihrms.wd3.myworkdayjobs.com/en-US/Linxon/job/..."
+DEFAULT_URL = ""  # Leave empty to require a URL via command-line argument
 
 if len(sys.argv) > 1:
     target_url = sys.argv[1]
 else:
     target_url = DEFAULT_URL
 
+if not target_url:
+    print_lg("[Launcher] ERROR: No target URL provided.")
+    print_lg("[Launcher] Usage: uv run htmlscratch.py https://example.com/job/apply")
+    print_lg("[Launcher] OR set DEFAULT_URL in htmlscratch.py to a default job URL.")
+    driver.quit()
+    sys.exit(1)
+
 print_lg(f"[Launcher] Target URL: {target_url}")
 print_lg(f"[Launcher] Max steps: {agent_max_steps}")
 print_lg(f"[Launcher] Resume: {applicant_data['resumePath']}")
 
-# ── Create AI client ───────────────────────────────────────────────
+# ── Create AI client (via router for task-based LLM support) ──────
 
 from config.secrets import use_AI
 if not use_AI:
@@ -93,11 +62,16 @@ if not use_AI:
     driver.quit()
     sys.exit(1)
 
-from modules.ai.openaiConnections import ai_create_openai_client
-ai_client = ai_create_openai_client()
+try:
+    from modules.ai.router import get_ai_client
+    ai_client, _model = get_ai_client(task="browser_agent")
+except ImportError:
+    # Fallback to legacy single-provider mode
+    from modules.ai.openaiConnections import ai_create_openai_client
+    ai_client = ai_create_openai_client()
 
 if not ai_client:
-    print_lg("ERROR: Failed to create OpenAI client. Check config/secrets.py.")
+    print_lg("ERROR: Failed to create AI client. Check config/secrets.py.")
     driver.quit()
     sys.exit(1)
 

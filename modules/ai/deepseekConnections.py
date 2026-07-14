@@ -10,32 +10,33 @@ from openai.types.model import Model
 from openai.types.chat import ChatCompletion, ChatCompletionChunk
 from typing import Iterator, Literal
 
-def deepseek_create_client() -> OpenAI | None:
+def deepseek_create_client(task: str = "default") -> OpenAI | None:
     '''
     Creates a DeepSeek client using the OpenAI compatible API.
+    * Takes `task` string to optionally route to a specific model.
     * Returns an OpenAI-compatible client configured for DeepSeek
     '''
     try:
-        print_lg("Creating DeepSeek client...")
+        print_lg(f"Creating DeepSeek client for task: {task}...")
         if not use_AI:
             raise ValueError("AI is not enabled! Please enable it by setting `use_AI = True` in `secrets.py` in `config` folder.")
         
-        ##> ------ Tim L : tulxoro - Refactor ------
-        base_url = llm_api_url
-        
-
-        if base_url.endswith('/'):
-            base_url = base_url[:-1]
-        
-        # Create client with DeepSeek endpoint
-        client = OpenAI(base_url=base_url, api_key=llm_api_key)
+        try:
+            from modules.ai.router import get_ai_client
+            client, model = get_ai_client(task)
+        except ImportError:
+            base_url = llm_api_url
+            if base_url.endswith('/'):
+                base_url = base_url[:-1]
+            client = OpenAI(base_url=base_url, api_key=llm_api_key)
+            model = llm_model
+            client.custom_model_name = model
         
         print_lg("---- SUCCESSFULLY CREATED DEEPSEEK CLIENT! ----")
-        print_lg(f"Using API URL: {base_url}")
-        print_lg(f"Using Model: {llm_model}")
+        print_lg(f"Using Model: {model}")
         print_lg("Check './config/secrets.py' for more details.\n")
         print_lg("---------------------------------------------")
-        ##<
+        
         return client
     except Exception as e:
         error_message = f"Error occurred while creating DeepSeek client. Make sure your API connection details are correct."
@@ -69,9 +70,10 @@ def deepseek_completion(client: OpenAI, messages: list[dict], response_format: d
         raise ValueError("DeepSeek client is not available!")
     ##> ------ Tim L : tulxoro - Improvement ------
     # Set up parameters for the API call
+    model_to_use = getattr(client, "custom_model_name", llm_model)
     params = {
         
-        "model": llm_model, 
+        "model": model_to_use, 
    
         "messages": messages, 
         "stream": stream,
@@ -79,7 +81,7 @@ def deepseek_completion(client: OpenAI, messages: list[dict], response_format: d
     }
     
     # Add temperature if supported
-    if deepseek_model_supports_temperature(llm_model):
+    if deepseek_model_supports_temperature(model_to_use):
         params["temperature"] = temperature
 
     # Add response format if needed (DeepSeek uses OpenAI-compatible API)

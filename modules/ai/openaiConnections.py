@@ -54,30 +54,27 @@ def ai_check_error(response: ChatCompletion | ChatCompletionChunk) -> None:
 
 
 # Function to create an OpenAI client
-def ai_create_openai_client() -> OpenAI:
+def ai_create_openai_client(task: str = "default") -> OpenAI:
     """
     Function to create an OpenAI client.
-    * Takes no arguments
+    * Takes `task` string to optionally route to a specific model.
     * Returns an `OpenAI` object
     """
     try:
-        print_lg("Creating OpenAI client...")
+        print_lg(f"Creating OpenAI client for task: {task}...")
         if not use_AI:
             raise ValueError("AI is not enabled! Please enable it by setting `use_AI = True` in `secrets.py` in `config` folder.")
         
-        client = OpenAI(base_url=llm_api_url, api_key=llm_api_key)
-
-        models = ai_get_models_list(client)
-        if "error" in models:
-            raise ValueError(models[1])
-        if len(models) == 0:
-            raise ValueError("No models are available!")
-        if llm_model not in [model.id for model in models]:
-            raise ValueError(f"Model `{llm_model}` is not found!")
+        try:
+            from modules.ai.router import get_ai_client
+            client, model = get_ai_client(task)
+        except ImportError:
+            client = OpenAI(base_url=llm_api_url, api_key=llm_api_key)
+            model = llm_model
+            client.custom_model_name = model
         
         print_lg("---- SUCCESSFULLY CREATED OPENAI CLIENT! ----")
-        print_lg(f"Using API URL: {llm_api_url}")
-        print_lg(f"Using Model: {llm_model}")
+        print_lg(f"Using Model: {model}")
         print_lg("Check './config/secrets.py' for more details.\n")
         print_lg("---------------------------------------------")
 
@@ -146,9 +143,10 @@ def ai_completion(client: OpenAI, messages: list[dict], response_format: dict = 
     """
     if not client: raise ValueError("Client is not available!")
 
-    params = {"model": llm_model, "messages": messages, "stream": stream}
+    model_to_use = getattr(client, "custom_model_name", llm_model)
+    params = {"model": model_to_use, "messages": messages, "stream": stream}
 
-    if model_supports_temperature(llm_model):
+    if model_supports_temperature(model_to_use):
         params["temperature"] = temperature
     if response_format and llm_spec in ["openai", "openai-like"]:
         params["response_format"] = response_format
@@ -389,9 +387,37 @@ def ai_generate_coverletter(
     stream: bool = stream_output
 ) -> dict | ValueError:
     '''
-    Function to generate resume. Takes in user experience and template info from config.
+    Function to generate a cover letter based on user profile and job description.
     '''
-    pass
+    print_lg("-- GENERATING COVER LETTER")
+    try:
+        from config.applicant_profile import build_applicant_data
+        applicant_data = build_applicant_data()
+        profile_text = f"Name: {applicant_data.get('firstName')} {applicant_data.get('lastName')}\nExperience: {applicant_data.get('workExperience')}\nSkills: {applicant_data.get('skills')}"
+        
+        prompt = f"""You are an expert career coach writing a cover letter for a candidate.
+Candidate Profile:
+{profile_text}
+
+Job Description:
+{job_description}
+
+Company:
+{about_company}
+
+Required Skills:
+{required_skills}
+
+Write a professional, concise cover letter that highlights the candidate's strengths relative to the job requirements.
+Return the result strictly as a JSON object with a single key "cover_letter":
+{{"cover_letter": "Your generated cover letter text..."}}
+"""
+        messages = [{"role": "user", "content": prompt}]
+        response = ai_completion(client, messages, response_format={"type": "json_object"}, stream=False)
+        return response
+    except Exception as e:
+        ai_error_alert("Error occurred while generating cover letter.", e)
+        return None
 
 
 
@@ -402,17 +428,35 @@ def ai_evaluate_resume(
     resume: str,
     stream: bool = stream_output
 ) -> dict | ValueError:
-    pass
+    """
+    Evaluates the resume against the job description and returns a relevance score and suggestions.
+    """
+    print_lg("-- EVALUATING RESUME")
+    try:
+        prompt = f"""You are a senior recruiter evaluating a resume for a specific job.
 
+Job Description:
+{job_description}
 
+Company:
+{about_company}
 
-def ai_evaluate_resume(
-    client: OpenAI, 
-    job_description: str, about_company: str, required_skills: dict,
-    resume: str,
-    stream: bool = stream_output
-) -> dict | ValueError:
-    pass
+Required Skills:
+{required_skills}
+
+Candidate Resume:
+{resume}
+
+Evaluate how well this resume matches the job requirements. Provide a score out of 100, and a list of 2-3 brief improvement suggestions.
+Return the result strictly as a JSON object:
+{{"score": 85, "suggestions": ["Add more details about Python", "Highlight leadership experience"]}}
+"""
+        messages = [{"role": "user", "content": prompt}]
+        response = ai_completion(client, messages, response_format={"type": "json_object"}, stream=False)
+        return response
+    except Exception as e:
+        ai_error_alert("Error occurred while evaluating resume.", e)
+        return None
 
 
 

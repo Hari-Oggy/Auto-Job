@@ -1,10 +1,12 @@
 import os
 import sys
 import asyncio
+import csv
 import re
 import tkinter as tk
 from tkinter import scrolledtext, messagebox
 import subprocess
+from datetime import datetime
 
 # Ensure project root is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
@@ -15,16 +17,56 @@ from plugins.technopark.plugin import TechnoparkPlugin
 from plugins.infopark.plugin import InfoparkPlugin
 from modules.email_sender import send_job_application_email
 from modules.helpers import print_lg
-from config.search import search_terms
-from config.search import search_terms
+from modules.captcha_solver import handle_captcha_if_present
+from config.search import search_terms  # CR-16: Removed duplicate import
 from config.questions import cover_letter as static_cover_letter, default_resume_path, years_of_experience, user_information_all
 from config.personals import *
 from config.secrets import use_AI
 from config.settings import resume_format, resume_strategy
+from config.applicant_profile import build_applicant_data  # CR-01: Shared module
 
 # AI imports if enabled
 if use_AI:
-    from modules.ai.openaiConnections import ai_create_openai_client, ai_answer_question, ai_close_openai_client, ai_generate_resume
+    from modules.ai.openaiConnections import ai_answer_question, ai_close_openai_client, ai_generate_resume
+
+# CR-14: Deduplication tracking
+_PROCESSED_JOBS_FILE = os.path.join(os.path.dirname(__file__), "all excels", "portal_processed_jobs.csv")
+
+def _load_processed_jobs() -> set:
+    """Load set of already-processed job URLs from CSV to skip on re-runs."""
+    seen = set()
+    if not os.path.exists(_PROCESSED_JOBS_FILE):
+        return seen
+    try:
+        with open(_PROCESSED_JOBS_FILE, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                if row.get("url"):
+                    seen.add(row["url"].strip())
+    except Exception:
+        pass
+    return seen
+
+
+def _mark_job_processed(job_url: str, title: str, company: str, portal: str, status: str) -> None:
+    """Append a job record to the processed jobs CSV."""
+    try:
+        os.makedirs(os.path.dirname(_PROCESSED_JOBS_FILE), exist_ok=True)
+        write_header = not os.path.exists(_PROCESSED_JOBS_FILE)
+        with open(_PROCESSED_JOBS_FILE, "a", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=["url", "title", "company", "portal", "status", "date"])
+            if write_header:
+                writer.writeheader()
+            writer.writerow({
+                "url": job_url,
+                "title": title,
+                "company": company,
+                "portal": portal,
+                "status": status,
+                "date": datetime.now().isoformat(),
+            })
+    except Exception as e:
+        print_lg(f"Failed to write to processed jobs log: {e}")
 
 def extract_min_experience(text: str) -> int:
     """Extracts minimum years of experience from text."""
@@ -149,14 +191,25 @@ async def main():
     
     ai_client = None
     if use_AI:
-        ai_client = ai_create_openai_client()
+        # CR-06: Use AI router for client creation with task-based routing support
+        try:
+            from modules.ai.router import get_ai_client as _get_routed_client
+            ai_client, _ = _get_routed_client(task="decision")
+        except Exception:
+            from modules.ai.openaiConnections import ai_create_openai_client
+            ai_client = ai_create_openai_client()
     else:
         print_lg("AI is disabled in config/secrets.py. Using static cover letter.")
 
+    # CR-19: Uncomment TechnoparkPlugin — user wants both Technopark AND Infopark
     plugins = [
-        # TechnoparkPlugin(driver, wait, base_url="https://technopark.org"),
+        TechnoparkPlugin(driver, wait, base_url="https://technopark.org"),
         InfoparkPlugin(driver, wait, base_url="https://infopark.in")
     ]
+
+    # CR-14: Load previously processed jobs to skip on re-runs
+    processed_jobs = _load_processed_jobs()
+    print_lg(f"[Dedup] Loaded {len(processed_jobs)} previously processed job URLs.")
 
     expanded_search_terms = []
     valid_search_terms = [t for t in search_terms if (isinstance(t, str) and t.strip()) or (isinstance(t, dict) and t.get("keywords", "").strip())]
@@ -183,6 +236,14 @@ async def main():
         for plugin in plugins:
             print_lg(f"\n--- Querying {plugin.name} ---")
             
+            # CAPTCHA check before navigating to portal search page
+            try:
+                from config.settings import captcha_detection_enabled
+                if captcha_detection_enabled:
+                    handle_captcha_if_present(driver, context=f"{plugin.name} search — keyword='{keyword}'")
+            except Exception:
+                pass
+
             jobs = []
             try:
                 async for job in plugin.search({"keywords": keyword}):
@@ -195,6 +256,23 @@ async def main():
 
             for job in jobs:
                 print_lg(f"\nProcessing Job: {job.title} at {job.company}")
+
+                # CR-14: Deduplication — skip if already processed
+                if job.url in processed_jobs:
+                    print_lg(f"[Dedup] Skipping already-processed job: {job.title} ({job.url})")
+                    continue
+
+                # CAPTCHA check before fetching the job detail page
+                try:
+                    from config.settings import captcha_detection_enabled
+                    if captcha_detection_enabled:
+                        handle_captcha_if_present(
+                            driver,
+                            context=f"{plugin.name} fetch_details — {job.title} @ {job.company}"
+                        )
+                except Exception:
+                    pass
+
                 try:
                     job = await plugin.fetch_details(job)
                 except Exception as e:
@@ -250,8 +328,14 @@ async def main():
                                 9. Output only the email body with no markdown, explanations, or additional text.
                                 """
                         try:
+                            try:
+                                from modules.ai.router import get_ai_client as _get_cl_client
+                                cl_client, _ = _get_cl_client(task="cover_letter")
+                            except Exception:
+                                cl_client = ai_client
+                                
                             ai_body = ai_answer_question(
-                                ai_client, 
+                                cl_client, 
                                 prompt, 
                                 question_type="textarea", 
                                 user_information_all=f"Name: {first_name} {last_name}, Location: {current_city}, Experience: {user_xp} years."
@@ -288,8 +372,14 @@ async def main():
                             if resume_format == "latex":
                                 template_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "latex-template", "resume-template", "main.tex"))
                                 
+                            try:
+                                from modules.ai.router import get_ai_client as _get_res_client
+                                res_client, _ = _get_res_client(task="resume")
+                            except Exception:
+                                res_client = ai_client
+                                
                             ai_resume_path = ai_generate_resume(
-                                client=ai_client,
+                                client=res_client,
                                 job_description=job.description or "",
                                 about_company=job.company or "",
                                 required_skills={},
@@ -317,28 +407,37 @@ async def main():
                         success = send_job_application_email("lokia847@gmail.com", review['subject'], review['body'], current_resume_path)
                         if success:
                             print_lg("Application submitted successfully!")
+                            _mark_job_processed(job.url, job.title, job.company, plugin.name, "email_sent")
                     elif review['action'] == 'draft':
                         draft_dir = os.path.join(os.path.dirname(__file__), "drafts")
                         os.makedirs(draft_dir, exist_ok=True)
                         draft_file = os.path.join(draft_dir, f"{job.company}_{job.title}_draft.txt".replace(" ", "_").replace("/", "_"))
                         with open(draft_file, "w", encoding="utf-8") as f:
-                            f.write(f"To: {"lokia847@gmail.com"}\nSubject: {review['subject']}\nAttachment: {current_resume_path}\n\n{review['body']}")
+                            f.write(f"To: lokia847@gmail.com\nSubject: {review['subject']}\nAttachment: {current_resume_path}\n\n{review['body']}")
                         print_lg(f"Email saved as draft to {draft_file}")
+                        _mark_job_processed(job.url, job.title, job.company, plugin.name, "draft_saved")
                     else:
                         print_lg("Skipped / Deleted application.")
+                        _mark_job_processed(job.url, job.title, job.company, plugin.name, "skipped")
                         
                 elif job.apply_type == ApplyType.EXTERNAL_LINK and job.apply_url:
                     print_lg(f"External apply link found: {job.apply_url}")
-                    
-                    # Ensure resume is generated if strategy is dynamic_ai
+
+                    # Determine resume path for this job
                     current_resume_path = default_resume_path
                     if resume_strategy == "dynamic_ai" and use_AI and ai_client:
                         try:
                             template_path = None
                             if resume_format == "latex":
                                 template_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "latex-template", "resume-template", "main.tex"))
+                            try:
+                                from modules.ai.router import get_ai_client as _get_res_client
+                                res_client, _ = _get_res_client(task="resume")
+                            except Exception:
+                                res_client = ai_client
+                                
                             ai_resume_path = ai_generate_resume(
-                                client=ai_client,
+                                client=res_client,
                                 job_description=job.description or "",
                                 about_company=job.company or "",
                                 required_skills={},
@@ -351,53 +450,29 @@ async def main():
                         except Exception as e:
                             print_lg(f"Failed to generate AI resume for external form, using default. Error: {e}")
 
-                    from config.personals import ats_password, email
+                    # CR-01: Use shared build_applicant_data() — no more local dict duplication
                     from config.settings import agent_max_steps
-                    
-                    # Construct full applicant_data mimicking htmlscratch.py
-                    applicant_data = {
-                        "firstName": first_name,
-                        "middleName": middle_name,
-                        "lastName": last_name,
-                        "fullName": f"{first_name} {middle_name} {last_name}".replace("  ", " ").strip(),
-                        "email": email,
-                        "password": ats_password,
-                        "phone": phone_number,
-                        "city": current_city,
-                        "street": street,
-                        "state": state,
-                        "zipcode": zipcode,
-                        "country": country,
-                        "resumePath": os.path.abspath(current_resume_path),
-                        "yearsOfExperience": years_of_experience,
-                        "requireVisa": require_visa,
-                        "website": website,
-                        "linkedIn": linkedIn,
-                        "citizenship": us_citizenship,
-                        "desiredSalary": str(desired_salary),
-                        "currentCTC": str(current_ctc),
-                        "noticePeriod": str(notice_period),
-                        "headline": linkedin_headline,
-                        "summary": linkedin_summary,
-                        "coverLetter": cover_letter,
-                        "recentEmployer": recent_employer,
-                        "confidenceLevel": confidence_level,
-                        "gender": gender,
-                        "ethnicity": ethnicity,
-                        "disabilityStatus": disability_status,
-                        "veteranStatus": veteran_status,
-                        "userProfile": user_information_all,
-                    }
-                    
+                    applicant_data = build_applicant_data(resume_path=current_resume_path)
+
+                    # CR-11: Use browser_agent-specific AI client from router
+                    try:
+                        from modules.ai.router import get_ai_client as _get_browser_client
+                        browser_ai_client, _ = _get_browser_client(task="browser_agent")
+                    except Exception:
+                        browser_ai_client = ai_client
+
                     print_lg(f"Starting Universal Browser Agent for {job.apply_url}...")
                     try:
                         from modules.browser_agent.agent_loop import run_agent
-                        run_agent(driver, job.apply_url, applicant_data, ai_client, max_steps=agent_max_steps)
+                        run_agent(driver, job.apply_url, applicant_data, browser_ai_client, max_steps=agent_max_steps)
                         print_lg("External form application completed.")
+                        _mark_job_processed(job.url, job.title, job.company, plugin.name, "applied_external")
                     except Exception as e:
                         print_lg(f"External form application failed or skipped: {e}")
+                        _mark_job_processed(job.url, job.title, job.company, plugin.name, f"agent_error: {e}")
                 else:
                     print_lg(f"Job does not support email/external application or none found.")
+                    _mark_job_processed(job.url, job.title, job.company, plugin.name, "unsupported")
 
     if ai_client:
         ai_close_openai_client(ai_client)

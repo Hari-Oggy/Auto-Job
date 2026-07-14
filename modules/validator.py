@@ -136,7 +136,6 @@ def validate_search() -> None | ValueError | TypeError:
 
 
 
-from config.secrets import *
 def validate_secrets() -> None | ValueError | TypeError:
     '''
     Validates all variables in the `/config/secrets.py` file.
@@ -144,27 +143,33 @@ def validate_secrets() -> None | ValueError | TypeError:
     global __validation_file_path
     __validation_file_path = "config/secrets.py"
 
-    check_string(username, "username", min_length=5)
-    check_string(password, "password", min_length=5)
+    import config.secrets as secrets
 
-    check_boolean(use_AI, "use_AI")
-    check_string(llm_api_url, "llm_api_url", min_length=5)
-    check_string(llm_api_key, "llm_api_key")
-    # check_string(llm_embedding_model, "llm_embedding_model")
-    check_boolean(stream_output, "stream_output")
+    check_string(getattr(secrets, "username", ""), "username", min_length=5)
+    check_string(getattr(secrets, "password", ""), "password", min_length=5)
+
+    check_boolean(getattr(secrets, "use_AI", False), "use_AI")
+    
+    use_ai_routing = getattr(secrets, "use_ai_routing", False)
+    
+    if not use_ai_routing:
+        check_string(getattr(secrets, "llm_api_url", ""), "llm_api_url", min_length=5)
+        check_string(getattr(secrets, "llm_api_key", ""), "llm_api_key")
+        
+    check_boolean(getattr(secrets, "stream_output", False), "stream_output")
     
     ##> ------ Yang Li : MARKYangL - Feature ------
     # Validate DeepSeek configuration
-    check_string(ai_provider, "ai_provider", ["openai", "deepseek"])
+    ai_provider = getattr(secrets, "ai_provider", "openai")
+    check_string(ai_provider, "ai_provider", ["openai", "deepseek", "gemini"])
 
     ##> ------ Tim L : tulxoro - Refactor ------
-    if ai_provider == "deepseek":
-        check_string(llm_model, "deepseek_model", ["deepseek-chat", "deepseek-reasoner"])
-    else:
-        check_string(llm_model, "llm_model")
-    ##<
-
-    ##<
+    if not use_ai_routing:
+        llm_model = getattr(secrets, "llm_model", "")
+        if ai_provider == "deepseek":
+            check_string(llm_model, "deepseek_model", ["deepseek-chat", "deepseek-reasoner"])
+        else:
+            check_string(llm_model, "llm_model")
 
 
 

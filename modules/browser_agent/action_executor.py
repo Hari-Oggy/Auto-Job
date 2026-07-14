@@ -164,8 +164,23 @@ class ActionExecutor:
 
         element = self._find(selector)
         self._scroll_into_view(element)
-        element.send_keys(os.path.abspath(file_path))
-        return f"Uploaded '{file_path}' to '{selector}'"
+        abs_path = os.path.abspath(file_path)
+        try:
+            element.send_keys(abs_path)
+            return f"Uploaded '{file_path}' to '{selector}'"
+        except Exception:
+            try:
+                # Make hidden file inputs visible
+                self.driver.execute_script(
+                    "arguments[0].style.display = 'block';"
+                    "arguments[0].style.visibility = 'visible';"
+                    "arguments[0].style.opacity = 1;",
+                    element
+                )
+                element.send_keys(abs_path)
+                return f"Uploaded '{file_path}' to '{selector}' via JS visibility fallback"
+            except Exception as e:
+                return f"Failed to upload '{file_path}' to '{selector}': {e}"
 
     def _check(self, selector: str) -> str:
         """Click a checkbox / radio only if it is not already selected."""

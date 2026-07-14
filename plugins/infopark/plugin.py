@@ -30,7 +30,7 @@ class InfoparkPlugin(JobSourcePlugin):
     name = "infopark"
     DEFAULT_BASE_URL = "https://infopark.in"
 
-    def __init__(self, driver, wait=None, base_url="http://127.0.0.1:5001"):
+    def __init__(self, driver, wait=None, base_url=None):
         super().__init__(base_url=base_url)
         self.driver = driver
         self.wait = wait

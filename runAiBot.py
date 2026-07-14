@@ -29,6 +29,7 @@ from config.settings import *
 
 from modules.open_chrome import *
 from modules.helpers import *
+from modules.captcha_solver import handle_captcha_if_present as _handle_captcha
 from modules.clickers_and_finders import *
 from modules.validator import validate_config
 
@@ -38,6 +39,54 @@ if use_AI:
     from modules.ai.geminiConnections import gemini_create_client, gemini_extract_skills, gemini_answer_question
 
 from typing import Literal
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# CR-08: HR Connections CSV helper
+# ──────────────────────────────────────────────────────────────────────────────
+_HR_CONNECTIONS_FILE = getattr(__import__('config.settings', fromlist=['hr_connections_file']), 'hr_connections_file', 'all excels/hr_connections.csv')
+
+def write_hr_connection(hr_name: str, hr_link: str, company: str, job_title: str, job_link: str) -> None:
+    """
+    CR-08: Write a hiring manager contact to the dedicated hr_connections.csv.
+    Called whenever a hirer card is found on a LinkedIn job posting.
+    """
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(_HR_CONNECTIONS_FILE)), exist_ok=True)
+        write_header = not os.path.exists(_HR_CONNECTIONS_FILE)
+        with open(_HR_CONNECTIONS_FILE, 'a', newline='', encoding='utf-8') as f:
+            fieldnames = ['hr_name', 'hr_link', 'company', 'job_title', 'job_link', 'date_found']
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            if write_header:
+                writer.writeheader()
+            writer.writerow({
+                'hr_name': hr_name,
+                'hr_link': hr_link,
+                'company': company,
+                'job_title': job_title,
+                'job_link': job_link,
+                'date_found': datetime.now().isoformat(),
+            })
+        print_lg(f"[HR CSV] Saved HR contact: {hr_name} ({company})")
+    except Exception as e:
+        print_lg(f"[HR CSV] Failed to write HR contact: {e}")
+
+
+def invoke_browser_agent_for_external(external_url: str, applicant_data: dict, ai_client) -> None:
+    """
+    CR-03: Launch the Universal Browser Agent to fill the external ATS form.
+    Called after LinkedIn's external apply captures the ATS URL.
+    """
+    try:
+        from config.settings import agent_max_steps
+        from modules.browser_agent.agent_loop import run_agent
+        print_lg(f"[Browser Agent] Launching for external ATS URL: {external_url}")
+        run_agent(driver, external_url, applicant_data, ai_client, max_steps=agent_max_steps)
+        print_lg("[Browser Agent] External form application completed.")
+    except ImportError as e:
+        print_lg(f"[Browser Agent] Module not available: {e}")
+    except Exception as e:
+        print_lg(f"[Browser Agent] External form application failed: {e}")
 
 
 pyautogui.FAILSAFE = False
@@ -81,7 +130,6 @@ notice_period_weeks = str(notice_period//7)
 notice_period = str(notice_period)
 
 aiClient = None
-##> ------ Dheeraj Deshwal : dheeraj9811 Email:dheeraj20194@iiitd.ac.in/dheerajdeshwal9811@gmail.com - Feature ------
 about_company_for_ai = None # TODO extract about company for AI
 ##<
 
@@ -369,7 +417,6 @@ def get_job_description(
     - `skipMessage: str | None`
     '''
     try:
-        ##> ------ Dheeraj Deshwal : dheeraj9811 Email:dheeraj20194@iiitd.ac.in/dheerajdeshwal9811@gmail.com - Feature ------
         jobDescription = "Unknown"
         ##<
         experience_required = "Unknown"
@@ -620,7 +667,7 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
                 elif 'website' in label or 'blog' in label or 'portfolio' in label or 'link' in label: answer = website
                 elif 'scale of 1-10' in label: answer = confidence_level
                 elif 'headline' in label: answer = linkedin_headline
-                elif ('hear' in label or 'come across' in label) and 'this' in label and ('job' in label or 'position' in label): answer = "https://github.com/GodsScion/Auto_job_applier_linkedIn"
+                elif ('hear' in label or 'come across' in label) and 'this' in label and ('job' in label or 'position' in label): answer = "https://github.com/Hari-Oggy"
                 elif 'state' in label or 'province' in label: answer = state
                 elif 'zip' in label or 'postal' in label or 'code' in label: answer = zipcode
                 elif 'country' in label: answer = country
@@ -883,6 +930,13 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                     if current_count >= switch_number: break
                     print_lg("\n-@-\n")
 
+                    # CAPTCHA / security-check guard — detect, pause, auto-resume
+                    try:
+                        if captcha_detection_enabled:
+                            _handle_captcha(driver, context=f"LinkedIn job listing page")
+                    except Exception:
+                        pass
+
                     job_id,title,company,work_location,work_style,skip = get_job_main_details(job, blacklisted_companies, rejected_jobs)
                     
                     if skip: continue
@@ -925,22 +979,64 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                         hr_info_card = WebDriverWait(driver,2).until(EC.presence_of_element_located((By.CLASS_NAME, "hirer-card__hirer-information")))
                         hr_link = hr_info_card.find_element(By.TAG_NAME, "a").get_attribute("href")
                         hr_name = hr_info_card.find_element(By.TAG_NAME, "span").text
-                        # if connect_hr:
-                        #     driver.switch_to.new_window('tab')
-                        #     driver.get(hr_link)
-                        #     wait_span_click("More")
-                        #     wait_span_click("Connect")
-                        #     wait_span_click("Add a note")
-                        #     message_box = driver.find_element(By.XPATH, "//textarea")
-                        #     message_box.send_keys(connect_request_message)
-                        #     if close_tabs: driver.close()
-                        #     driver.switch_to.window(linkedIn_tab) 
-                        # def message_hr(hr_info_card):
-                        #     if not hr_info_card: return False
-                        #     hr_info_card.find_element(By.XPATH, ".//span[normalize-space()='Message']").click()
-                        #     message_box = driver.find_element(By.XPATH, "//div[@aria-label='Write a message…']")
-                        #     message_box.send_keys()
-                        #     try_xp(driver, "//button[normalize-space()='Send']")        
+
+                        # CR-08: Write HR contact to dedicated hr_connections.csv
+                        write_hr_connection(
+                            hr_name=hr_name,
+                            hr_link=hr_link,
+                            company=company,
+                            job_title=title,
+                            job_link=job_link,
+                        )
+
+                        # CR-09: Optionally send a LinkedIn connection request
+                        if connect_hr and hr_link:
+                            try:
+                                original_tab = driver.current_window_handle
+                                driver.switch_to.new_window('tab')
+                                driver.get(hr_link)
+                                buffer(2)
+                                # Click "More" if needed, then "Connect"
+                                try:
+                                    wait_span_click(driver, "Connect", 3)
+                                except Exception:
+                                    try:
+                                        wait_span_click(driver, "More", 2)
+                                        buffer(1)
+                                        wait_span_click(driver, "Connect", 2)
+                                    except Exception:
+                                        pass
+                                buffer(1)
+                                # Click "Add a note" if message configured, else skip
+                                msg = connect_request_message.format(
+                                    hr_name=hr_name,
+                                    job_title=title,
+                                    company=company,
+                                )[:200]
+                                if msg.strip():
+                                    try:
+                                        wait_span_click(driver, "Add a note", 2)
+                                        message_box = driver.find_element(By.XPATH, "//textarea[@name='message']")
+                                        message_box.send_keys(msg)
+                                    except Exception:
+                                        pass
+                                try:
+                                    wait_span_click(driver, "Send", 2)
+                                    print_lg(f"[connect_hr] Connection request sent to {hr_name}")
+                                except Exception:
+                                    try:
+                                        wait_span_click(driver, "Send without a note", 2)
+                                        print_lg(f"[connect_hr] Connection request sent to {hr_name} (no note)")
+                                    except Exception:
+                                        print_lg(f"[connect_hr] Could not send connection request to {hr_name}")
+                                driver.close()
+                                driver.switch_to.window(original_tab)
+                            except Exception as ce:
+                                print_lg(f"[connect_hr] Failed to send connection request: {ce}")
+                                try:
+                                    driver.switch_to.window(linkedIn_tab)
+                                except Exception:
+                                    pass
                     except Exception as e:
                         print_lg(f'HR info was not given for "{title}" with Job ID: {job_id}!')
                         # print_lg(e)
@@ -1010,11 +1106,32 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                                 buffer(click_gap)
                                 tabs_after = len(driver.window_handles)
                                 if tabs_after > tabs_before:
-                                    # New tab opened — external apply, close it and go back
+                                    # New tab opened — external apply
+                                    # CR-18: Capture URL BEFORE closing the tab
                                     driver.switch_to.window(driver.window_handles[-1])
-                                    if close_tabs and driver.current_window_handle != linkedIn_tab: driver.close()
+                                    captured_ext_url = driver.current_url
+                                    print_lg(f"External apply detected via new tab (Fallback 2): {captured_ext_url}")
+                                    if captured_ext_url and captured_ext_url != "about:blank":
+                                        application_link = captured_ext_url
+                                    if close_tabs and driver.current_window_handle != linkedIn_tab:
+                                        driver.close()
                                     driver.switch_to.window(linkedIn_tab)
-                                    print_lg("External apply detected via new tab, skipping")
+                                    # CR-03: Invoke browser agent for the captured external URL
+                                    if application_link and application_link not in ("Easy Applied", "about:blank"):
+                                        apply_ext_via_agent = getattr(
+                                            __import__('config.settings', fromlist=['apply_external_via_browser_agent']),
+                                            'apply_external_via_browser_agent', False
+                                        )
+                                        if apply_ext_via_agent and use_AI and aiClient:
+                                            try:
+                                                from config.applicant_profile import build_applicant_data
+                                                applicant_data = build_applicant_data()
+                                            except ImportError:
+                                                applicant_data = {}
+                                            invoke_browser_agent_for_external(application_link, applicant_data, aiClient)
+                                    # Mark this job as an external apply (not easy apply) so we skip it on next iteration
+                                    is_easy_apply = False
+                                    # Set skip=False so submitted_jobs still logs the URL
                                 else:
                                     try:
                                         find_by_class(driver, "jobs-easy-apply-modal")
@@ -1093,12 +1210,26 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                             discard_job()
                             continue
                     else:
-                        # Case 2: Apply externally
+                        # Case 2: Apply externally via LinkedIn's external apply button
                         skip, application_link, tabs_count = external_apply(pagination_element, job_id, job_link, resume, date_listed, application_link, screenshot_name)
                         if dailyEasyApplyLimitReached:
                             print_lg("\n###############  Daily application limit for Easy Apply is reached!  ###############\n")
                             return
                         if skip: continue
+
+                        # CR-03: If we captured a valid external URL, invoke Browser Agent to fill the form
+                        if application_link and application_link not in ("Easy Applied", ""):
+                            apply_ext_via_agent = getattr(
+                                __import__('config.settings', fromlist=['apply_external_via_browser_agent']),
+                                'apply_external_via_browser_agent', False
+                            )
+                            if apply_ext_via_agent and use_AI and aiClient:
+                                try:
+                                    from config.applicant_profile import build_applicant_data
+                                    applicant_data = build_applicant_data()
+                                except ImportError:
+                                    applicant_data = {}
+                                invoke_browser_agent_for_external(application_link, applicant_data, aiClient)
 
                     submitted_jobs(job_id, title, company, work_location, work_style, description, experience_required, skills, hr_name, hr_link, resume, reposted, date_listed, date_applied, job_link, application_link, questions_list, connect_request)
                     if uploaded:   useNewResume = False
@@ -1158,7 +1289,7 @@ chatGPT_tab = False
 linkedIn_tab = False
 
 def main() -> None:
-    pyautogui.alert("Please consider sponsoring this project at:\n\nhttps://github.com/sponsors/GodsScion\n\n", "Support the project", "Okay")
+    pyautogui.alert("Support the project", "Okay")
     total_runs = 1
     try:
         global linkedIn_tab, tabs_count, useNewResume, aiClient
@@ -1258,7 +1389,7 @@ def main() -> None:
         if timeSaved > 0:
             timeSaved += 60
             timeSavedMsg = f"In this run, you saved approx {round(timeSaved/60)} mins ({timeSaved} secs), please consider supporting the project."
-        msg = f"{quotes}\n\n\n{timeSavedMsg}\nYou can also get your quote and name shown here, or prioritize your bug reports by supporting the project at:\n\nhttps://github.com/sponsors/GodsScion\n\n\nSummary:\n{summary}\n\n\nBest regards,\nSai Vignesh Golla\nhttps://www.linkedin.com/in/saivigneshgolla/\n\nTop Sponsors:\n{sponsors}"
+        msg = f"{quotes}\n\n\n{timeSavedMsg}\nYou can also get your quote and name shown here"
         pyautogui.alert(msg, "Exiting..")
         print_lg(msg,"Closing the browser...")
         if tabs_count >= 10:

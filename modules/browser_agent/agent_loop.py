@@ -8,9 +8,21 @@ import re
 import time
 
 from modules.helpers import print_lg
-from modules.ai.openaiConnections import ai_completion
 from modules.browser_agent.prompts import AGENT_SYSTEM_PROMPT
 from modules.browser_agent.action_executor import ActionExecutor
+from modules.captcha_solver import handle_captcha_if_present
+
+
+def _ai_complete(ai_client, conversation: list, stream: bool = False) -> str:
+    """
+    Call AI completion, routing through the AI router if available.
+    Falls back to openaiConnections.ai_completion for legacy compatibility.
+    """
+    try:
+        from modules.ai.openaiConnections import ai_completion
+        return ai_completion(ai_client, conversation, stream=stream)
+    except Exception as e:
+        raise RuntimeError(f"AI completion failed: {e}") from e
 
 
 # ------------------------------------------------------------------
@@ -92,27 +104,9 @@ def run_agent(driver, url: str, applicant_data: dict, ai_client, max_steps: int 
     for step in range(1, max_steps + 1):
         print_lg(f"\n[Agent] ── Step {step}/{max_steps} ──")
 
-        # 4a. CAPTCHA Check (adapted from AutoApply)
-        try:
-            captcha_indicators = [
-                "iframe[src*='captcha']",
-                "iframe[src*='recaptcha']",
-                "#captcha",
-                ".g-recaptcha",
-                "[data-sitekey]",
-            ]
-            for selector in captcha_indicators:
-                if driver.find_elements("css selector", selector):
-                    print_lg("[Agent] 🚨 CAPTCHA detected! Pausing for manual intervention...")
-                    try:
-                        from tkinter import messagebox
-                        messagebox.showwarning("CAPTCHA Detected", "Please solve the CAPTCHA in the browser window, then click OK to continue the automation.")
-                    except:
-                        input("🚨 CAPTCHA Detected! Please solve it in the browser, then press Enter here to continue...")
-                    time.sleep(2)
-                    break
-        except Exception:
-            pass
+        # 4a. CAPTCHA / human-verification check (Hybrid: detect → pause → auto-resume)
+        context_label = f"Browser Agent — step {step}/{max_steps} at {driver.current_url[:80]}"
+        handle_captcha_if_present(driver, context=context_label)
 
         # 4b. Inject JS and capture page state
         try:
@@ -132,7 +126,7 @@ def run_agent(driver, url: str, applicant_data: dict, ai_client, max_steps: int 
 
         # 4c. Call the AI planner
         try:
-            ai_response = ai_completion(ai_client, conversation, stream=False)
+            ai_response = _ai_complete(ai_client, conversation, stream=False)
         except Exception as e:
             print_lg(f"[Agent] AI call failed: {e}")
             break

@@ -14,12 +14,22 @@ Note: RECOMMENDED TO LEAVE IT AS `True`, if you set it `False`, be sure to CLOSE
 # Follow easy applied companies
 follow_companies = False            # True or False, Note: True or False are case-sensitive
 
-## Upcoming features (In Development)
-# # Send connection requests to HR's 
-# connect_hr = True                  # True or False, Note: True or False are case-sensitive
+## HR Connection Requests (LinkedIn)
+# Automatically send LinkedIn connection requests to HR/hiring managers found on job pages
+connect_hr = False                  # True or False. Set True to auto-send connection requests to hiring managers
 
-# # What message do you want to send during connection request? (Max. 200 Characters)
-# connect_request_message = ""       # Leave Empty to send connection request without personalized invitation (recommended to leave it empty, since you only get 10 per month without LinkedIn Premium*)
+# Connection request note (Max. 200 Characters). Leave empty for no note
+# (recommended to save your 10 free/month limit without LinkedIn Premium).
+# Supports placeholders: {hr_name}, {job_title}, {company}
+connect_request_message = ""       # Example: "Hi {hr_name}, I applied for {job_title} at {company} and would love to connect!"
+
+# Path to the HR contacts CSV file (dedicated file for hiring manager tracking)
+hr_connections_file = "all excels/hr_connections.csv"
+
+# LinkedIn External Apply → Browser Agent
+# When True, after capturing an external ATS URL from LinkedIn, the Browser Agent
+# will attempt to automatically fill and submit the external form.
+apply_external_via_browser_agent = True   # True or False
 
 # Do you want the program to run continuously until you stop it? (Beta)
 run_non_stop = False                # True or False, Note: True or False are case-sensitive
@@ -59,6 +69,26 @@ resume_format = "rendercv"
 # Maximum number of observe-decide-act loop iterations before the agent stops.
 # This is a safety limit to prevent infinite loops. 30 is usually more than enough.
 agent_max_steps = 30
+
+
+# >>>>>>>>>>> CAPTCHA / HUMAN VERIFICATION HANDLER <<<<<<<<<<<
+
+# Enable or disable the automatic CAPTCHA detector.
+# When True, the bot proactively scans for challenges before every major action.
+# Strongly recommended to leave True — detection is fast and adds no overhead when no CAPTCHA is present.
+captcha_detection_enabled = True        # True or False
+
+# How long (in seconds) to wait for the user to solve a challenge before giving up.
+# 300 seconds = 5 minutes. The job or page is skipped if the timeout is reached.
+captcha_wait_timeout = 300              # Seconds (must be a positive integer)
+
+# How often (in seconds) the bot re-checks the DOM to see if the challenge has been cleared.
+# Lower = faster resume, Higher = less CPU polling. 1.5 seconds is a good balance.
+captcha_poll_interval = 1.5             # Seconds (float)
+
+# Play a sound alert (3 beeps) when a CAPTCHA is detected.
+# Requires Windows (winsound module). Silently skipped on Linux/macOS.
+captcha_sound_alert = True              # True or False
 
 
 # >>>>>>>>>>> Global Settings <<<<<<<<<<<
