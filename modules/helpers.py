@@ -7,14 +7,62 @@ import os
 import sys
 import json
 import pathlib
+import functools
 
 from time import sleep
-from random import randint
+from random import randint, uniform
 from datetime import datetime, timedelta
 from pyautogui import alert
 from pprint import pprint
 
 from config.settings import logs_folder_path
+
+
+# ---------------------------------------------------------------------------
+# Retry decorator with exponential backoff
+# ---------------------------------------------------------------------------
+
+def retry(max_attempts: int = 3, backoff_factor: float = 2.0, exceptions: tuple = (Exception,)):
+    """
+    Decorator that retries a function up to `max_attempts` times on failure.
+    Waits `backoff_factor ^ attempt` seconds between retries.
+
+    Usage:
+        @retry(max_attempts=3, backoff_factor=2)
+        def call_ai_api(...):
+            ...
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    return func(*args, **kwargs)
+                except exceptions as e:
+                    if attempt == max_attempts:
+                        raise
+                    wait = backoff_factor ** attempt + uniform(0, 1)
+                    print(
+                        f"[Retry] {func.__name__} failed (attempt {attempt}/{max_attempts}). "
+                        f"Retrying in {wait:.1f}s... Error: {e}"
+                    )
+                    sleep(wait)
+        return wrapper
+    return decorator
+
+
+def jitter_sleep(base_seconds: float = 1.0, jitter: float = 1.5) -> None:
+    """
+    Sleep for `base_seconds` ± random jitter, to mimic human-like timing
+    and reduce bot-detection risk on job portals.
+
+    Args:
+        base_seconds: Minimum sleep duration.
+        jitter: Max additional random seconds on top of base.
+    """
+    duration = base_seconds + uniform(0, jitter)
+    sleep(duration)
+
 
 
 

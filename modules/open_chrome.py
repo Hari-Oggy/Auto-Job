@@ -30,6 +30,15 @@ def createChromeSession(isRetry: bool = False):
     else:
         print_lg("Logging in with a guest profile, Web history will not be saved!")
         options.add_argument(f"--user-data-dir={get_default_temp_profile()}")
+
+    # ── Phase 4: Anti-detection — UA rotation + proxy + stealth args ──────────
+    try:
+        from modules.anti_detect import apply_anti_detection
+        _ua, _proxy = apply_anti_detection(options)
+    except Exception as _ad_err:
+        print_lg(f"[AntiDetect] Could not apply anti-detection (non-fatal): {_ad_err}")
+    # ──────────────────────────────────────────────────────────────────────────
+
     if stealth_mode:
         # try: 
         #     driver = uc.Chrome(driver_executable_path="C:\\Program Files\\Google\\Chrome\\chromedriver-win64\\chromedriver.exe", options=options)

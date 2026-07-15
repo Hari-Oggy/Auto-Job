@@ -1,7 +1,7 @@
 ##> ------ Yang Li : MARKYangL - Feature ------
 from config.secrets import *
 from config.settings import showAiErrorAlerts
-from modules.helpers import print_lg, critical_error_log, convert_to_json
+from modules.helpers import print_lg, critical_error_log, convert_to_json, retry
 from modules.ai.prompts import *
 
 from pyautogui import confirm
@@ -56,6 +56,7 @@ def deepseek_model_supports_temperature(model_name: str) -> bool:
     deepseek_models = ["deepseek-chat", "deepseek-reasoner"]
     return model_name in deepseek_models
 
+@retry(max_attempts=3, backoff_factor=2, exceptions=(Exception,))
 def deepseek_completion(client: OpenAI, messages: list[dict], response_format: dict = None, temperature: float = 0, stream: bool = stream_output) -> dict | ValueError:
     '''
     Completes a chat using DeepSeek API and formats the results.

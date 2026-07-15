@@ -15,8 +15,27 @@ from modules.open_chrome import driver, wait
 from plugins.base import ApplyType
 from plugins.technopark.plugin import TechnoparkPlugin
 from plugins.infopark.plugin import InfoparkPlugin
+# Phase 3 plugins — loaded conditionally based on config/settings.py
+try:
+    from plugins.naukri.plugin import NaukriPlugin
+except ImportError:
+    NaukriPlugin = None
+try:
+    from plugins.wellfound.plugin import WellfoundPlugin
+except ImportError:
+    WellfoundPlugin = None
+try:
+    from plugins.indeed.plugin import IndeedPlugin
+except ImportError:
+    IndeedPlugin = None
+try:
+    from plugins.remoteok.plugin import RemoteOkPlugin
+except ImportError:
+    RemoteOkPlugin = None
 from modules.email_sender import send_job_application_email
-from modules.helpers import print_lg
+from modules.helpers import print_lg, jitter_sleep
+from modules.session_state import SessionState
+from modules.app_logger import ApplicationLogger
 from modules.captcha_solver import handle_captcha_if_present
 from config.search import search_terms  # CR-16: Removed duplicate import
 from config.questions import cover_letter as static_cover_letter, default_resume_path, years_of_experience, user_information_all
@@ -76,6 +95,39 @@ def extract_min_experience(text: str) -> int:
     if match:
         return int(match.group(1))
     return 0
+
+
+# Common tech skills keyword list used for cache key extraction
+_SKILL_KEYWORDS = {
+    "python", "java", "javascript", "typescript", "react", "node", "nodejs",
+    "django", "flask", "fastapi", "spring", "angular", "vue", "nextjs",
+    "aws", "gcp", "azure", "docker", "kubernetes", "terraform", "ansible",
+    "sql", "postgresql", "mysql", "mongodb", "redis", "elasticsearch",
+    "git", "linux", "rest", "graphql", "kafka", "spark", "hadoop",
+    "machine learning", "deep learning", "nlp", "pytorch", "tensorflow",
+    "pandas", "numpy", "scikit-learn", "opencv", "llm", "langchain",
+    "c++", "c#", "rust", "golang", "go", "swift", "kotlin", "ruby",
+    "php", "html", "css", "selenium", "playwright", "pytest", "junit",
+    "ci/cd", "jenkins", "github actions", "jira", "agile", "scrum",
+    "data engineering", "data science", "devops", "mlops", "backend",
+    "frontend", "fullstack", "microservices", "api", "mobile", "android", "ios",
+}
+
+def _extract_skills_from_jd(job_description: str) -> dict:
+    """
+    Extract tech skill keywords from a job description text.
+    Returns a dict {skill: True} suitable for passing as `required_skills`.
+    Used to build a meaningful cache key for resume deduplication.
+    """
+    if not job_description:
+        return {}
+    jd_lower = job_description.lower()
+    found = {}
+    for skill in _SKILL_KEYWORDS:
+        if skill in jd_lower:
+            found[skill] = True
+    return found
+
 
 def review_and_edit_email(to_email: str, subject: str, body: str, resume_path: str, resume_format: str = None) -> dict:
     """
@@ -182,6 +234,27 @@ def review_and_edit_email(to_email: str, subject: str, body: str, resume_path: s
 
 async def main():
     print_lg("Starting Universal Job Application Orchestrator...")
+
+    # ── Phase 4: Session recovery + structured logging ──────────────────────
+    session = SessionState()
+    app_log = ApplicationLogger()
+    if session.exists():
+        print_lg(f"[Recovery] Previous session found! {session.summary()}")
+        print_lg("[Recovery] Resuming from last saved checkpoint...")
+    else:
+        print_lg("[Recovery] No previous session — starting fresh run.")
+
+    # Log resume cache status
+    try:
+        from modules.ai.resume_cache import cache_stats
+        stats = cache_stats()
+        print_lg(
+            f"[ResumeCache] Status: {stats['total_entries']} cached resumes "
+            f"| {stats.get('by_format', {})} | dir: {stats['cache_dir']}"
+        )
+    except Exception:
+        pass
+
     
     try:
         user_xp = int(years_of_experience)
@@ -201,11 +274,52 @@ async def main():
     else:
         print_lg("AI is disabled in config/secrets.py. Using static cover letter.")
 
-    # CR-19: Uncomment TechnoparkPlugin — user wants both Technopark AND Infopark
-    plugins = [
-        TechnoparkPlugin(driver, wait, base_url="https://technopark.org"),
-        InfoparkPlugin(driver, wait, base_url="https://infopark.in")
-    ]
+    # ---------------------------------------------------------------------------
+    # Plugin Registry — enable/disable sites via config/settings.py
+    # ---------------------------------------------------------------------------
+    # Each flag: True = enabled, False = skipped. Add your site's flag to
+    # config/settings.py as: enabled_portals = ["technopark", "naukri", ...]
+    # Defaults: technopark + infopark always on; others opt-in.
+    try:
+        from config.settings import enabled_portals as _ep
+    except ImportError:
+        _ep = ["technopark", "infopark"]
+
+    def _portal_on(name):
+        if not _ep:
+            return name in ("technopark", "infopark")
+        return name in _ep
+
+    plugins = []
+    if _portal_on("technopark"):
+        plugins.append(TechnoparkPlugin(driver, wait, base_url="https://technopark.org"))
+    if _portal_on("infopark"):
+        plugins.append(InfoparkPlugin(driver, wait, base_url="https://infopark.in"))
+    if _portal_on("naukri") and NaukriPlugin:
+        p = NaukriPlugin(driver, wait)
+        plugins.append(p)
+        print_lg("[Registry] Naukri plugin loaded.")
+    if _portal_on("wellfound") and WellfoundPlugin:
+        p = WellfoundPlugin(driver, wait)
+        plugins.append(p)
+        print_lg("[Registry] Wellfound plugin loaded.")
+    if _portal_on("indeed") and IndeedPlugin:
+        p = IndeedPlugin(driver, wait)
+        plugins.append(p)
+        print_lg("[Registry] Indeed plugin loaded.")
+    if _portal_on("remoteok") and RemoteOkPlugin:
+        p = RemoteOkPlugin(driver, wait)
+        plugins.append(p)
+        print_lg("[Registry] RemoteOK plugin loaded.")
+
+    print_lg(f"[Registry] Active portals: {[p.name for p in plugins]}")
+
+    # Run login() for all plugins that need it (non-blocking via asyncio)
+    for plugin in plugins:
+        try:
+            await plugin.login()
+        except Exception as _le:
+            print_lg(f"[Registry] Login failed for {plugin.name}: {_le}")
 
     # CR-14: Load previously processed jobs to skip on re-runs
     processed_jobs = _load_processed_jobs()
@@ -255,11 +369,14 @@ async def main():
             print_lg(f"Found {len(jobs)} jobs on {plugin.name}.")
 
             for job in jobs:
+                # Human-like jitter between jobs to reduce bot-detection risk
+                jitter_sleep(base_seconds=1.5, jitter=2.0)
                 print_lg(f"\nProcessing Job: {job.title} at {job.company}")
 
                 # CR-14: Deduplication — skip if already processed
                 if job.url in processed_jobs:
                     print_lg(f"[Dedup] Skipping already-processed job: {job.title} ({job.url})")
+                    app_log.log(job, status="dedup", note="Already processed in previous run")
                     continue
 
                 # CAPTCHA check before fetching the job detail page
@@ -282,15 +399,19 @@ async def main():
                 job_text = (job.title or "") + " " + (job.description or "")
                 min_xp = extract_min_experience(job_text)
                 if min_xp > user_xp:
-                    print_lg(f"Skipping job: Requires {min_xp} years of experience, but you have {user_xp}.")
+                    note = f"Requires {min_xp}yr experience, you have {user_xp}yr"
+                    print_lg(f"Skipping job: {note}.")
+                    app_log.log(job, status="skipped", note=note)
                     continue
                 
                 if use_AI and ai_client:
                     from modules.ai.openaiConnections import ai_check_job_relevance
                     print_lg("Evaluating semantic job relevance...")
-                    relevance = ai_check_job_relevance(ai_client, job.title, job.description, job.company, user_information_all)
+                    relevance = ai_check_job_relevance(ai_client, job.title, job.description, job.company, user_information_all, keyword=keyword)
                     if not relevance.get("relevant", True):
-                        print_lg(f"Skipping job (AI Filter): {relevance.get('reason')}")
+                        reason = relevance.get('reason', 'Not relevant')
+                        print_lg(f"Skipping job (AI Filter): {reason}")
+                        app_log.log(job, status="skipped", note=f"AI filter: {reason}")
                         continue
 
                 if job.apply_type == ApplyType.EMAIL and job.hr_email:
@@ -382,10 +503,11 @@ async def main():
                                 client=res_client,
                                 job_description=job.description or "",
                                 about_company=job.company or "",
-                                required_skills={},
+                                required_skills=_extract_skills_from_jd(job.description or ""),
                                 user_information_all=user_information_all,
                                 resume_format=resume_format,
-                                latex_template_path=template_path
+                                latex_template_path=template_path,
+                                job_title=job.title or "",
                             )
                             if ai_resume_path and os.path.exists(ai_resume_path):
                                 current_resume_path = ai_resume_path
@@ -440,10 +562,11 @@ async def main():
                                 client=res_client,
                                 job_description=job.description or "",
                                 about_company=job.company or "",
-                                required_skills={},
+                                required_skills=_extract_skills_from_jd(job.description or ""),
                                 user_information_all=user_information_all,
                                 resume_format=resume_format,
-                                latex_template_path=template_path
+                                latex_template_path=template_path,
+                                job_title=job.title or "",
                             )
                             if ai_resume_path and os.path.exists(ai_resume_path):
                                 current_resume_path = ai_resume_path
@@ -467,16 +590,34 @@ async def main():
                         run_agent(driver, job.apply_url, applicant_data, browser_ai_client, max_steps=agent_max_steps)
                         print_lg("External form application completed.")
                         _mark_job_processed(job.url, job.title, job.company, plugin.name, "applied_external")
+                        app_log.log(job, status="applied", note="Browser agent completed external ATS form")
                     except Exception as e:
                         print_lg(f"External form application failed or skipped: {e}")
                         _mark_job_processed(job.url, job.title, job.company, plugin.name, f"agent_error: {e}")
+                        app_log.log(job, status="failed", error=str(e))
                 else:
-                    print_lg(f"Job does not support email/external application or none found.")
+                    print_lg("Job does not support email/external application or none found.")
                     _mark_job_processed(job.url, job.title, job.company, plugin.name, "unsupported")
+                    app_log.log(job, status="skipped", note="No email or external apply URL found")
+
+                # ── Session checkpoint after every job ──────────────────
+                session.save(
+                    keyword=str(search_term),
+                    plugin=plugin.name,
+                    job_index=0,
+                    processed=app_log.stats.total,
+                    applied=app_log.stats.applied,
+                    skipped=app_log.stats.skipped,
+                    failed=app_log.stats.failed,
+                )
 
     if ai_client:
         ai_close_openai_client(ai_client)
-    
+
+    # ── Phase 4: Final summary + clean exit ─────────────────────────────────
+    app_log.print_summary()
+    session.complete()    # Clear checkpoint — clean exit, next run starts fresh
+
     print_lg("\nOrchestrator run completed.")
     driver.quit()
 

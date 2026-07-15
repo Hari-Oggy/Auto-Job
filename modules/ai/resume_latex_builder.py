@@ -298,13 +298,20 @@ def generate_latex_resume_docker(
             f"(\\begin: {begin_count}, \\end: {end_count}). PDF may not compile."
         )
 
-    # --- Save .tex file ---
+    # --- Save .tex file — timestamped to avoid overwriting previous resumes ---
     output_dir = os.path.abspath(
         os.path.join(os.path.dirname(__file__), "..", "..", "resume", "latex_output")
     )
     os.makedirs(output_dir, exist_ok=True)
-    tex_file = os.path.join(output_dir, "tailored_resume.tex")
-    pdf_file = os.path.join(output_dir, "tailored_resume.pdf")
+
+    import time
+    timestamp = int(time.time())
+    safe_company = re.sub(r'[^\w]', '_', (about_company or "unknown"))[:25]
+    base_name = f"resume_{safe_company}_{timestamp}"
+    tex_file = os.path.join(output_dir, "tailored_resume.tex")          # used for Docker compilation
+    pdf_file = os.path.join(output_dir, "tailored_resume.pdf")          # Docker always outputs this name
+    archived_tex = os.path.join(output_dir, f"{base_name}.tex")
+    archived_pdf = os.path.join(output_dir, f"{base_name}.pdf")
 
     with open(tex_file, "w", encoding="utf-8") as f:
         f.write(rendered_tex)
@@ -349,7 +356,12 @@ def generate_latex_resume_docker(
 
         if os.path.exists(pdf_file):
             print_lg(f"[LaTeX] Successfully compiled PDF: {pdf_file}")
-            return pdf_file
+            # Archive a timestamped copy so previous resumes are preserved
+            import shutil
+            shutil.copy2(tex_file, archived_tex)
+            shutil.copy2(pdf_file, archived_pdf)
+            print_lg(f"[LaTeX] Archived as: {archived_pdf}")
+            return archived_pdf   # Return the unique path, not the generic one
         else:
             print_lg("[LaTeX] PDF not found after compilation. Check the .tex file for errors.")
             return None
@@ -377,6 +389,7 @@ def generate_rendercv_resume(
     """
     Generates a RenderCV compliant YAML file tailored for the job,
     and calls `rendercv render` to produce the PDF.
+    Saves a timestamped archive copy so prior resumes are never overwritten.
     """
     print_lg("[RenderCV] Generating tailored RenderCV YAML resume...")
 
@@ -425,32 +438,43 @@ PREFERENCES:
         )
         os.makedirs(output_dir, exist_ok=True)
 
+        # Build a timestamped base name for archiving
+        import time, shutil
+        timestamp = int(time.time())
+        safe_company = re.sub(r'[^\w]', '_', (about_company or "unknown"))[:25]
+        base_name = f"resume_{safe_company}_{timestamp}"
+
         # Clean previous PDF artifacts to prevent os.walk from grabbing an old file
         for root, dirs, files in os.walk(output_dir):
             for file in files:
-                if file.endswith(".pdf"):
+                if file.endswith(".pdf") and not file.startswith("resume_"):
                     try:
                         os.remove(os.path.join(root, file))
                     except Exception:
                         pass
 
         yaml_file = os.path.join(output_dir, "tailored_resume.yaml")
+        archived_yaml = os.path.join(output_dir, f"{base_name}.yaml")
 
         with open(yaml_file, "w", encoding="utf-8") as f:
             f.write(response)
-
-        print_lg(f"[RenderCV] Saved YAML to {yaml_file}. Rendering...")
+        # Save an archived copy of the source YAML
+        shutil.copy2(yaml_file, archived_yaml)
+        print_lg(f"[RenderCV] Saved YAML to {yaml_file} (archived: {archived_yaml}). Rendering...")
 
         cmd = ["uv", "run", "rendercv", "render", "tailored_resume.yaml"]
         subprocess.run(cmd, cwd=output_dir, check=True, capture_output=True)
 
-        # Find the generated PDF
+        # Find the generated PDF and archive a timestamped copy
         for root, dirs, files in os.walk(output_dir):
             for file in files:
-                if file.endswith(".pdf"):
+                if file.endswith(".pdf") and not file.startswith("resume_"):
                     pdf_path = os.path.join(root, file)
+                    archived_pdf = os.path.join(output_dir, f"{base_name}.pdf")
+                    shutil.copy2(pdf_path, archived_pdf)
                     print_lg(f"[RenderCV] Successfully rendered PDF: {pdf_path}")
-                    return pdf_path
+                    print_lg(f"[RenderCV] Archived as: {archived_pdf}")
+                    return archived_pdf   # Return unique path
 
         return None
 

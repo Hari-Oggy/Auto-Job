@@ -63,6 +63,34 @@ generated_resume_path = "all resumes/" # (In Development)
 resume_format = "rendercv"
 
 
+# >>>>>>>>>> JOB PORTAL PLUGINS <<<<<<<<<<
+
+# List of active job portal plugins for run_portal_bot.py.
+# Add or remove portal names to control which sites are scraped.
+#
+# Available portals:
+#   "technopark"  - Technopark.org (Trivandrum, India) — EMAIL apply
+#   "infopark"    - Infopark.in   (Kochi, India)       — EMAIL apply
+#   "naukri"      - Naukri.com    (India's largest board) — EXTERNAL_LINK / browser agent
+#   "wellfound"   - Wellfound.com (ex-AngelList, startups) — EXTERNAL_LINK / browser agent
+#   "indeed"      - Indeed.com    (global, India-focused) — Easy Apply + EXTERNAL_LINK
+#   "remoteok"    - RemoteOK.com  (remote-only worldwide) — EXTERNAL_LINK / browser agent
+#
+# Credentials for naukri/wellfound/indeed go in config/secrets.py:
+#   naukri_username, naukri_password
+#   wellfound_username, wellfound_password
+#   indeed_username, indeed_password  (optional — search works without login)
+#
+enabled_portals = [
+    # "technopark",
+    # "infopark",
+    # "naukri",      # Uncomment to enable Naukri (add credentials to secrets.py)
+    # "wellfound",   # Uncomment to enable Wellfound (add credentials to secrets.py)
+    # "indeed",      # Uncomment to enable Indeed
+    "remoteok",    # Uncomment to enable RemoteOK (no login needed)
+]
+
+
 
 # >>>>>>>>>>> BROWSER AGENT (Universal ATS Form Filler) <<<<<<<<<<<
 
@@ -117,7 +145,7 @@ smooth_scroll = False               # True or False, Note: True or False are cas
 keep_screen_awake = True            # True or False, Note: True or False are case-sensitive (Note: Will temporarily deactivate when any application dialog boxes are present (Eg: Pause before submit, Help needed for a question..))
 
 # Run in undetected mode to bypass anti-bot protections (Preview Feature, UNSTABLE. Recommended to leave it as False)
-stealth_mode = True                # True or False, Note: True or False are case-sensitive
+stealth_mode = False                # True or False, Note: True or False are case-sensitive
 
 # Do you want to get alerts on errors related to AI API connection?
 showAiErrorAlerts = False            # True or False, Note: True or False are case-sensitive
@@ -138,3 +166,19 @@ showAiErrorAlerts = False            # True or False, Note: True or False are ca
 ############################################################################################################
 
 ############################################################################################################
+
+
+# >>>>>>>>>> ANTI-DETECTION (Phase 4) <<<<<<<<<<
+
+# Rotate the browser's User-Agent string every session.
+# This makes each run look like a different Chrome version / OS to job sites.
+# Strongly recommended — zero performance cost.
+rotate_user_agent = True  # True or False
+
+# Rotate through a proxy list every session.
+# Requires proxy_list = [...] to be set in config/secrets.py.
+# Each run will use a different proxy IP, preventing IP-based rate limiting.
+# Leave False if you don't have proxies configured.
+rotate_proxy = False  # True or False
+# To add custom User-Agents, set custom_user_agents = [...] in config/secrets.py.
+# Leave unset to use the built-in pool of 10 realistic Chrome UAs.

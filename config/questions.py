@@ -111,36 +111,159 @@ LinkedIn: https://linkedin.com/in/hareesh-t-081aa8244
 
 # Your user_information_all letter in quotes, use \n to add line breaks if using single quotes "user_information_all".You can skip \n if using triple quotes """user_information_all""" (This question makes sense though)
 # We use this to pass to AI to generate answer from information , Assuing Information contians eg: resume  all the information like name, experience, skills, Country, any illness etc. 
-user_information_all ="""
+# user_information_all ="""
+# Name: Hareesh T
+# Role: Software Engineer / SDE / Full-Stack Developer / Backend Engineer / Web Developer / AI Engineer / Machine Learning Engineer / GenAI Developer / LLM Engineer / Agentic AI Developer / SOC Analyst / Security Engineer / GRC Analyst / Information Security Specialist
+# Phone: +91 8848744571
+# Email: hareesh9320@gmail.com
+# Location: India
+# GitHub: https://github.com/Hari-Oggy
+# LinkedIn: https://www.linkedin.com/in/hareesh-t-081aa8244
+
+# Summary: Versatile MCA candidate (CGPA 8.96, graduating 2026) seeking roles in Software Engineering, AI Development, or Cybersecurity. Hands-on experience across the full stack (MERN/MEAN), agentic AI development, and security operations (SOC, GRC). Passionate about building intelligent, secure, and scalable systems using modern backend languages and AI architectures.
+
+# Core Competencies:
+# - Software Engineering & Full-Stack: MERN & MEAN Stacks, Full-Stack Web Development, Microservices, REST APIs
+# - Programming Languages: Java, Rust, Go, Python, JavaScript, TypeScript, Bash
+# - AI & Machine Learning: Agentic AI, AI Engineering, LLMs, AI-powered applications
+# - Cybersecurity (SOC & GRC): Security Operations, Governance Risk & Compliance (GRC), SIEM (Microsoft Sentinel), Endpoint Security, Incident Management
+# - Threat Detection & Vuln Mgmt: MITRE ATT&CK, Wireshark, Nmap, CVE analysis, VAPT, OWASP Top 10, Nuclei, Burp Suite
+
+# Projects:
+# - DevAssist AI — Automated Security Monitoring & Incident Logging Agent (Python/AI)
+# - FileShareSecure — Encrypted P2P File Transfer with Threat Hardening
+# - PII Redactor — LLM Reverse Proxy with Auth & Access Controls
+# - Full-Stack & AI Web Development — Built applications using React, Node.js, and AI integrations with secure backends.
+
+# Certifications: Cisco Ethical Hacker
+
+# Education:
+# - MCA, Amrita Vishwa Vidyapeetham, Kollam (2024-2026)
+# - BCA, Kerala University (2020-2023)
+# """
+
+user_information_all = """
 Name: Hareesh T
-Role: Software Engineer / SDE / Full-Stack Developer / Backend Engineer / Web Developer / AI Engineer / Machine Learning Engineer / GenAI Developer / LLM Engineer / Agentic AI Developer / SOC Analyst / Security Engineer / GRC Analyst / Information Security Specialist
+
+Role:
+Red Team Operator / Offensive Security Engineer / Penetration Tester / Ethical Hacker / Security Researcher / Adversary Emulation Engineer / Vulnerability Assessment & Penetration Tester (VAPT) / Application Security Engineer / Detection Engineer / SOC Analyst
+
 Phone: +91 8848744571
 Email: hareesh9320@gmail.com
 Location: India
+
 GitHub: https://github.com/Hari-Oggy
 LinkedIn: https://www.linkedin.com/in/hareesh-t-081aa8244
 
-Summary: Versatile MCA candidate (CGPA 8.96, graduating 2026) seeking roles in Software Engineering, AI Development, or Cybersecurity. Hands-on experience across the full stack (MERN/MEAN), agentic AI development, and security operations (SOC, GRC). Passionate about building intelligent, secure, and scalable systems using modern backend languages and AI architectures.
+Summary:
+MCA candidate (CGPA 8.96, graduating 2026) with a strong foundation in offensive cybersecurity, application security, and secure software development. Experienced in vulnerability assessment, penetration testing, threat detection, and security operations. Passionate about adversary emulation, exploit research, red team operations, and identifying security weaknesses across web applications, networks, APIs, and cloud environments. Combines software engineering skills with offensive security techniques to automate security testing and improve defensive capabilities.
 
 Core Competencies:
-- Software Engineering & Full-Stack: MERN & MEAN Stacks, Full-Stack Web Development, Microservices, REST APIs
-- Programming Languages: Java, Rust, Go, Python, JavaScript, TypeScript, Bash
-- AI & Machine Learning: Agentic AI, AI Engineering, LLMs, AI-powered applications
-- Cybersecurity (SOC & GRC): Security Operations, Governance Risk & Compliance (GRC), SIEM (Microsoft Sentinel), Endpoint Security, Incident Management
-- Threat Detection & Vuln Mgmt: MITRE ATT&CK, Wireshark, Nmap, CVE analysis, VAPT, OWASP Top 10, Nuclei, Burp Suite
+
+Offensive Security:
+- Red Team Operations
+- Adversary Emulation
+- Vulnerability Assessment & Penetration Testing (VAPT)
+- Web Application Penetration Testing
+- API Security Testing
+- Network Penetration Testing
+- Active Directory Fundamentals
+- Privilege Escalation
+- Enumeration & Reconnaissance
+- Post-Exploitation Concepts
+- Exploit Validation
+
+Security Frameworks:
+- MITRE ATT&CK
+- OWASP Top 10
+- OWASP API Security Top 10
+- NIST Cybersecurity Framework
+- Cyber Kill Chain
+- CVSS
+- CVE Analysis
+
+Security Tools:
+- Burp Suite
+- Nmap
+- Wireshark
+- Nuclei
+- Metasploit Framework
+- SQLMap
+- Gobuster
+- FFUF
+- Nikto
+- John the Ripper
+- Hashcat
+- Microsoft Sentinel
+- Linux Security Tools
+
+Programming & Scripting:
+- Python
+- Bash
+- Go
+- Rust
+- Java
+- JavaScript
+- TypeScript
+
+Development Skills:
+- Secure Coding
+- REST APIs
+- Backend Development
+- Full Stack Development
+- Authentication & Authorization
+- Secure System Design
+
+Cloud & Operating Systems:
+- Linux
+- Windows
+- Git
+- Docker
+- Networking Fundamentals
+- TCP/IP
+- DNS
+- HTTP/HTTPS
 
 Projects:
-- DevAssist AI — Automated Security Monitoring & Incident Logging Agent (Python/AI)
-- FileShareSecure — Encrypted P2P File Transfer with Threat Hardening
-- PII Redactor — LLM Reverse Proxy with Auth & Access Controls
-- Full-Stack & AI Web Development — Built applications using React, Node.js, and AI integrations with secure backends.
 
-Certifications: Cisco Ethical Hacker
+DevAssist AI
+- AI-powered Security Monitoring and Incident Response Assistant
+- Automated log analysis
+- Threat detection workflows
+- Incident summarization
+- Security event correlation
+
+FileShareSecure
+- Secure encrypted peer-to-peer file sharing platform
+- End-to-end encryption
+- Secure authentication
+- Access control
+- Threat-resistant architecture
+
+PII Redactor
+- Secure LLM reverse proxy
+- Authentication and authorization
+- Prompt security
+- Sensitive data masking
+- API security controls
+
+Security Research & Labs
+- Web application vulnerability assessments
+- OWASP Top 10 testing
+- API security testing
+- CVE analysis
+- Network reconnaissance
+- Service enumeration
+- Vulnerability validation using Nuclei, Burp Suite, and Nmap
+
+Certifications:
+- Cisco Ethical Hacker
 
 Education:
-- MCA, Amrita Vishwa Vidyapeetham, Kollam (2024-2026)
-- BCA, Kerala University (2020-2023)
+- MCA, Amrita Vishwa Vidyapeetham, Kollam (2024–2026)
+- BCA, Kerala University (2020–2023)
 """
+
 ##<
 '''
 Note: If left empty as "", the tool will not answer the question. However, note that some companies make it compulsory to be answered. Use \n to add line breaks.

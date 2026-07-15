@@ -77,26 +77,70 @@ def _play_alert_sound() -> None:
 
 def _show_popup_nonblocking(title: str, message: str) -> threading.Thread:
     """
-    Display a Tkinter warning popup in a daemon thread so it doesn't
-    block the polling loop.
+    Display a small, always-on-top notification banner in the TOP-RIGHT corner
+    of the screen.
 
-    The popup will stay open until the user closes it, but the main
-    loop continues polling independently.
+    KEY FIX: The old messagebox.showwarning() stole focus from Chrome, making it
+    impossible for the user to solve the captcha in the browser. This version:
+      - Does NOT steal focus (uses overrideredirect + focus_force avoidance)
+      - Sits in the top-right corner so Chrome is still fully clickable
+      - Auto-closes after 10 seconds (user has already seen it by then)
+      - Has a manual "OK / I'll solve it" dismiss button
 
-    Returns the daemon thread (for reference only; callers don't need to join it).
+    Returns the daemon thread (for reference only).
     """
     def _show() -> None:
         try:
             import tkinter as tk
-            from tkinter import messagebox
+
             root = tk.Tk()
-            root.withdraw()
-            root.attributes("-topmost", True)
-            messagebox.showwarning(title, message, parent=root)
-            root.destroy()
+            root.overrideredirect(True)          # No title bar, no taskbar entry
+            root.attributes("-topmost", True)    # Stay above Chrome
+            root.attributes("-alpha", 0.93)      # Slightly transparent
+
+            # Position: top-right corner, 20px from edge
+            screen_w = root.winfo_screenwidth()
+            win_w, win_h = 380, 160
+            x = screen_w - win_w - 20
+            root.geometry(f"{win_w}x{win_h}+{x}+20")
+
+            # --- Styling ---
+            BG = "#2d2d2d"
+            ACCENT = "#f5a623"
+            root.configure(bg=BG)
+
+            tk.Label(
+                root, text="⚠  Human Verification Needed",
+                bg=BG, fg=ACCENT, font=("Segoe UI", 11, "bold"),
+                anchor="w", padx=10, pady=6
+            ).pack(fill="x")
+
+            tk.Label(
+                root,
+                text="Please solve the challenge\nin the Chrome window now.\nBot will resume automatically.",
+                bg=BG, fg="#ffffff", font=("Segoe UI", 9),
+                justify="left", anchor="w", padx=14
+            ).pack(fill="x")
+
+            def _dismiss():
+                root.destroy()
+
+            btn = tk.Button(
+                root, text="OK  —  I'll solve it in Chrome",
+                bg=ACCENT, fg="#000000",
+                font=("Segoe UI", 9, "bold"),
+                relief="flat", cursor="hand2",
+                command=_dismiss, padx=8, pady=4
+            )
+            btn.pack(pady=8, padx=14, fill="x")
+
+            # Auto-dismiss after 10 s so it doesn't linger forever
+            root.after(10_000, _dismiss)
+
+            # CRITICAL: do NOT call root.focus_force() — that steals focus from Chrome
+            root.mainloop()
         except Exception:
-            # Tkinter unavailable (e.g. headless CI) — notification was already logged
-            pass
+            pass  # Tkinter unavailable or window already closed
 
     thread = threading.Thread(target=_show, daemon=True)
     thread.start()

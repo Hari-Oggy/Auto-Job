@@ -232,6 +232,98 @@ def get_remote_job(id):
     else:
         return "Job Not Found", 404
 
+@app.route('/mock/captcha', methods=['GET'])
+def mock_captcha_page():
+    """
+    Simulates a page blocked by a CAPTCHA / human-verification challenge.
+    The detector should flag this page via the CSS selector strategy
+    (.g-recaptcha) and the body-text strategy.
+    """
+    return """
+    <html>
+        <head><title>Security Check</title></head>
+        <body>
+            <h1>Human Verification Required</h1>
+            <p>Please verify you are a human to continue.</p>
+            <!-- Simulated reCAPTCHA widget (detector looks for .g-recaptcha) -->
+            <div class="g-recaptcha" data-sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"></div>
+        </body>
+    </html>
+    """
+
+
+@app.route('/mock/captcha-cleared', methods=['GET'])
+def mock_captcha_cleared_page():
+    """
+    Simulates the same page AFTER the user has solved the CAPTCHA.
+    No challenge widgets — the detector should return detected=False.
+    """
+    return """
+    <html>
+        <head><title>Welcome</title></head>
+        <body>
+            <h1>Access Granted</h1>
+            <p>You have successfully verified. Continue to the site.</p>
+        </body>
+    </html>
+    """
+
+
+@app.route('/mock/cloudflare', methods=['GET'])
+def mock_cloudflare_page():
+    """
+    Simulates a Cloudflare Browser Integrity Check interstitial.
+    Detected via page title and #challenge-form selector.
+    """
+    return """
+    <html>
+        <head><title>Just a moment...</title></head>
+        <body>
+            <h1>Checking your browser before accessing the site.</h1>
+            <form id="challenge-form" action="">
+                <input type="hidden" name="cf_id" value="abc123">
+            </form>
+        </body>
+    </html>
+    """
+
+
+@app.route('/mock/arkose', methods=['GET'])
+def mock_arkose_page():
+    """
+    Simulates an Arkose Labs / FunCAPTCHA challenge (used by LinkedIn).
+    Detected via iframe src and #captcha-challenge selector.
+    """
+    return """
+    <html>
+        <head><title>Verify your identity</title></head>
+        <body>
+            <h1>Security Verification</h1>
+            <div id="captcha-challenge">
+                <iframe src="https://client-api.arkoselabs.com/fc/api/?muid=dummy"></iframe>
+            </div>
+        </body>
+    </html>
+    """
+
+
+@app.route('/mock/cleared', methods=['GET'])
+def mock_cleared_page():
+    """
+    Clean 'post-solve' page accessible from a URL that does NOT contain
+    any CAPTCHA trigger fragments. Used by tests to verify the negative case.
+    """
+    return """
+    <html>
+        <head><title>Welcome</title></head>
+        <body>
+            <h1>Access Granted</h1>
+            <p>You have successfully verified. Continue to the site.</p>
+        </body>
+    </html>
+    """
+
+
 @app.route('/shutdown', methods=['POST'])
 def shutdown():
     import threading

@@ -7,7 +7,7 @@ from config.personals import ethnicity, gender, disability_status, veteran_statu
 from config.questions import *
 from config.search import security_clearance, did_masters
 
-from modules.helpers import print_lg, critical_error_log, convert_to_json
+from modules.helpers import print_lg, critical_error_log, convert_to_json, retry
 from modules.ai.prompts import *
 
 from pyautogui import confirm
@@ -131,6 +131,7 @@ def model_supports_temperature(model_name: str) -> bool:
     return model_name in ["gpt-3.5-turbo", "gpt-4", "gpt-4-turbo", "gpt-4o", "gpt-4o-mini"]
 
 # Function to get chat completion from OpenAI API
+@retry(max_attempts=3, backoff_factor=2, exceptions=(Exception,))
 def ai_completion(client: OpenAI, messages: list[dict], response_format: dict = None, temperature: float = 0, stream: bool = stream_output) -> dict | ValueError:
     """
     Function that completes a chat and prints and formats the results of the OpenAI API calls.
@@ -251,22 +252,110 @@ def ai_gen_experience(
 
 
 def ai_generate_resume(
-    client: OpenAI, 
+    client: OpenAI,
     job_description: str, about_company: str, required_skills: dict, user_information_all: str,
     stream: bool = stream_output,
-    resume_format: str = "latex", # options: "markdown", "latex", "rendercv"
-    latex_template_path: str = None
+    resume_format: str = "latex",  # options: "markdown", "latex", "rendercv"
+    latex_template_path: str = None,
+    job_title: str = "",           # Used for cache key — pass job.title when available
 ) -> str | None:
     '''
-    Function to generate a tailored resume in specified format (markdown, latex, rendercv).
+    Generate a tailored resume in the specified format with three-tier caching:
+      Tier 1 — Exact cache hit  : reuse existing PDF instantly (free, instant).
+      Tier 2 — Similar match    : AI patches only changed sections (~10x cheaper).
+      Tier 3 — Full generation  : full AI call + compilation (saved to cache after).
     '''
+    from modules.ai.resume_cache import (
+        find_cached_resume, find_similar_resume,
+        ai_patch_resume, save_to_cache,
+    )
+    from config.settings import resume_format as cfg_fmt
+
+    title = job_title or about_company or "unknown"
+    skills = required_skills or {}
+
+    # ------------------------------------------------------------------ Tier 1
+    cached = find_cached_resume(title, skills, resume_format)
+    if cached:
+        return cached
+
+    # ------------------------------------------------------------------ Tier 2
+    similar = find_similar_resume(title, skills, resume_format)
+    if similar:
+        source_path, entry = similar
+        try:
+            cached_skills = set(entry.get("skills", []))
+            from modules.ai.resume_cache import _normalise_skills
+            new_skills = _normalise_skills(skills)
+            diff_skills = sorted(new_skills - cached_skills)
+
+            with open(source_path, "r", encoding="utf-8") as f:
+                source_content = f.read()
+
+            patched = ai_patch_resume(
+                client, source_content, job_description,
+                about_company, diff_skills, resume_format
+            )
+            if patched:
+                # Write the patched source and recompile
+                import os as _os
+                if resume_format == "rendercv":
+                    from modules.ai.resume_latex_builder import generate_rendercv_resume
+                    # Temporarily write patched YAML and re-render
+                    output_dir = _os.path.abspath(
+                        _os.path.join(_os.path.dirname(__file__), "..", "..", "resume", "rendercv_output")
+                    )
+                    _os.makedirs(output_dir, exist_ok=True)
+                    tmp_yaml = _os.path.join(output_dir, "tailored_resume.yaml")
+                    with open(tmp_yaml, "w", encoding="utf-8") as f:
+                        f.write(patched)
+                    # Re-render using existing rendercv machinery
+                    result = generate_rendercv_resume(client, job_description, about_company, user_information_all)
+                    if result:
+                        save_to_cache(title, skills, about_company, result, tmp_yaml, resume_format)
+                        return result
+                elif resume_format == "markdown":
+                    import time as _time, re as _re
+                    _os.makedirs("resume", exist_ok=True)
+                    ts = int(_time.time())
+                    safe = _re.sub(r'[^\w]', '_', (about_company or "unknown"))[:25]
+                    md_path = _os.path.abspath(f"resume/resume_{safe}_{ts}.md")
+                    generic_path = _os.path.abspath("resume/tailored_resume.md")
+                    with open(md_path, "w", encoding="utf-8") as f:
+                        f.write(patched)
+                    with open(generic_path, "w", encoding="utf-8") as f:
+                        f.write(patched)
+                    save_to_cache(title, skills, about_company, md_path, md_path, resume_format)
+                    return md_path
+        except Exception as e:
+            print_lg(f"[ResumeCache] Tier-2 patch failed, falling through to full generation: {e}")
+
+    # ------------------------------------------------------------------ Tier 3
+    print_lg("[ResumeCache] TIER-3 — Full generation (no cache hit).")
+    result_path = None
+
     if resume_format == "latex" and latex_template_path:
         from modules.ai.resume_latex_builder import generate_latex_resume_docker
-        return generate_latex_resume_docker(client, job_description, about_company, user_information_all, latex_template_path)
+        result_path = generate_latex_resume_docker(
+            client, job_description, about_company, user_information_all, latex_template_path
+        )
+        if result_path:
+            import os as _os
+            tex_path = _os.path.join(_os.path.dirname(result_path), "tailored_resume.tex")
+            save_to_cache(title, skills, about_company, result_path, tex_path, resume_format)
+        return result_path
+
     elif resume_format == "rendercv":
         from modules.ai.resume_latex_builder import generate_rendercv_resume
-        return generate_rendercv_resume(client, job_description, about_company, user_information_all)
-        
+        result_path = generate_rendercv_resume(client, job_description, about_company, user_information_all)
+        if result_path:
+            import os as _os
+            yaml_path = _os.path.join(
+                _os.path.dirname(result_path), "..", "rendercv_output", "tailored_resume.yaml"
+            )
+            save_to_cache(title, skills, about_company, result_path, yaml_path, resume_format)
+        return result_path
+
     print_lg("-- GENERATING TAILORED RESUME (MARKDOWN)")
     try:
         prompt = f"""<role>
@@ -367,12 +456,24 @@ Output ONLY the final resume as raw Markdown. No preamble, no explanation of you
         messages = [{"role": "user", "content": prompt}]
         response = ai_completion(client, messages, stream=stream)
         if response:
-            import os
+            import os, time, re as _re
             os.makedirs("resume", exist_ok=True)
-            resume_path = os.path.abspath("resume/tailored_resume.md")
+            timestamp = int(time.time())
+            safe_company = _re.sub(r'[^\w]', '_', (about_company or "unknown"))[:25]
+            resume_path = os.path.abspath(f"resume/resume_{safe_company}_{timestamp}.md")
+            # Also keep the generic path for backward compatibility with review UI
+            generic_path = os.path.abspath("resume/tailored_resume.md")
             with open(resume_path, "w", encoding="utf-8") as f:
                 f.write(response)
+            with open(generic_path, "w", encoding="utf-8") as f:
+                f.write(response)
             print_lg(f"Tailored resume saved to {resume_path}")
+            # Save to Tier-3 cache for future reuse
+            try:
+                from modules.ai.resume_cache import save_to_cache
+                save_to_cache(title, skills, about_company, resume_path, resume_path, "markdown")
+            except Exception:
+                pass
             return resume_path
         return None
     except Exception as e:
@@ -466,7 +567,8 @@ def ai_check_job_relevance(
     job_description: str, 
     about_company: str,
     user_information_all: str,
-    stream: bool = stream_output
+    stream: bool = stream_output,
+    keyword: str = ""
 ) -> dict:
     """
     Evaluates if the job is semantically relevant to the candidate's profile.
@@ -474,18 +576,24 @@ def ai_check_job_relevance(
     """
     print_lg("-- CHECKING JOB RELEVANCE")
     try:
+        keyword_context = f"\nActive Search Query / Target Role Keyword: '{keyword}'\n(Note: The candidate specifically searched for this keyword and wants to apply to matching roles.)\n" if keyword else ""
         prompt = f"""You are a recruiter evaluating if a job is a good fit for a candidate.
         
 Candidate Profile:
 {user_information_all}
-
+{keyword_context}
 Job Title: {job_title}
 Company: {about_company}
 
 Job Description:
 {job_description}
 
-Is this job a reasonable match for the candidate's skills and experience?
+Evaluation Guidelines:
+1. The candidate has a multi-disciplinary background spanning Software Engineering/Full-Stack, AI/ML/GenAI, and Cybersecurity (VAPT, SOC, GRC, Red Teaming, Web Analysis).
+2. If the job title or description aligns with ANY of the candidate's core competencies or with their Active Search Query ('{keyword}'), consider it RELEVANT.
+3. Do NOT reject cybersecurity, VAPT, security analyst, or web analyst roles simply because software engineering titles are listed first in their profile.
+
+Is this job a reasonable match for the candidate's skills, experience, or search query?
 Reply strictly in JSON format:
 {{"relevant": true/false, "reason": "1-sentence explanation"}}
 """

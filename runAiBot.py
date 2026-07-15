@@ -76,17 +76,29 @@ def invoke_browser_agent_for_external(external_url: str, applicant_data: dict, a
     """
     CR-03: Launch the Universal Browser Agent to fill the external ATS form.
     Called after LinkedIn's external apply captures the ATS URL.
+    Uses the 'browser_agent' task model from ai_routing for fast structured JSON output.
     """
     try:
         from config.settings import agent_max_steps
         from modules.browser_agent.agent_loop import run_agent
+
+        # Use the browser_agent-specific model from routing config (fast Groq model)
+        try:
+            from modules.ai.router import get_ai_client
+            browser_client, _ = get_ai_client(task="browser_agent")
+            print_lg("[Browser Agent] Using dedicated 'browser_agent' routing model.")
+        except Exception:
+            browser_client = ai_client
+            print_lg("[Browser Agent] Falling back to global AI client.")
+
         print_lg(f"[Browser Agent] Launching for external ATS URL: {external_url}")
-        run_agent(driver, external_url, applicant_data, ai_client, max_steps=agent_max_steps)
+        run_agent(driver, external_url, applicant_data, browser_client, max_steps=agent_max_steps)
         print_lg("[Browser Agent] External form application completed.")
     except ImportError as e:
         print_lg(f"[Browser Agent] Module not available: {e}")
     except Exception as e:
         print_lg(f"[Browser Agent] External form application failed: {e}")
+
 
 
 pyautogui.FAILSAFE = False
