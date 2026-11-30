@@ -125,11 +125,12 @@ CRITICAL RULE — HOMOGENEOUS SECTIONS:
   RenderCV auto-detects type by fields present.
   Mixing types within one section will break rendering.
 
-SECTION ORDERING STRATEGY (adapt based on candidate seniority):
-  For experienced candidates (3+ years):
+SECTION ORDERING STRATEGY (adapt based on candidate profile):
+  For experienced candidates with real company employment:
     experience → education → projects → skills
-  For new graduates / students:
-    education → experience → projects → skills
+  For new graduates / students / freshers (or candidates with projects only):
+    education → projects → skills (OMIT the `experience` section entirely if they have no formal corporate employment history!)
+  CRITICAL RULE: Never create an `experience` section by converting personal/academic projects into fake company work history. Projects belong ONLY under `projects` (`NormalEntry`).
 
 JD-TAILORING RULES FOR SECTIONS:
   1. Read the JD carefully. Extract: required skills, preferred skills,
@@ -226,7 +227,8 @@ PART 5 — ABSOLUTE CONSTRAINTS & EDGE CASES
 ═══════════════════════════════════════════
 
 NEVER fabricate:
-  - Dates, companies, schools, degrees, metrics.
+  - Dates, companies, employers, job titles, schools, degrees, or metrics.
+  - NEVER invent a fake company (e.g. Acme, Tech Solutions, Freelance Company) or convert personal/academic projects into `ExperienceEntry` (`company`, `position`). If the candidate only has project experience, omit `experience` entirely and place all projects under `projects` (`NormalEntry`).
 
 NEVER output:
   - Markdown code fences (```yaml ... ```) around the output.

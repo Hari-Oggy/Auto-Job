@@ -130,7 +130,6 @@ CHALLENGE_BODY_KEYWORDS: List[str] = [
     "verify your identity",
     "unusual traffic from your computer",
     "automated queries",
-    "this site is protected by recaptcha",
 ]
 
 
@@ -196,12 +195,30 @@ def detect(driver: WebDriver) -> CaptchaResult:
         try:
             elements = driver.find_elements("css selector", selector)
             if elements:
-                return CaptchaResult(
-                    detected=True,
-                    method="selector",
-                    detail=selector,
-                    element_count=len(elements),
-                )
+                # CRITICAL: Filter out hidden/invisible background telemetry iframes (like 1x1 reCAPTCHA v3 or hidden badges)
+                visible_elements = []
+                for el in elements:
+                    try:
+                        if el.is_displayed():
+                            size = el.size or {}
+                            w = size.get('width', 0)
+                            h = size.get('height', 0)
+                            # For iframes and widgets, verify they have real visual dimension (> 15x15 px)
+                            if w > 15 and h > 15:
+                                visible_elements.append(el)
+                            elif selector in ("#challenge-form", "#challenge-running", "#challenge-error-title", "#cf-please-wait", "form[action*='checkpoint']", ".challenge-dialog", "#email-pin-challenge"):
+                                # Full-page or container challenge elements
+                                visible_elements.append(el)
+                    except Exception:
+                        pass
+
+                if visible_elements:
+                    return CaptchaResult(
+                        detected=True,
+                        method="selector",
+                        detail=selector,
+                        element_count=len(visible_elements),
+                    )
         except Exception:
             # Element lookup errors are non-fatal — skip this selector
             continue

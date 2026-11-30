@@ -602,7 +602,7 @@ async def main():
 
                 # ── Session checkpoint after every job ──────────────────
                 session.save(
-                    keyword=str(search_term),
+                    keyword=str(keyword),
                     plugin=plugin.name,
                     job_index=0,
                     processed=app_log.stats.total,

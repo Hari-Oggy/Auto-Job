@@ -158,7 +158,7 @@ def validate_secrets() -> None | ValueError | TypeError:
         
     check_boolean(getattr(secrets, "stream_output", False), "stream_output")
     
-    ##> ------ Yang Li : MARKYangL - Feature ------
+  
     # Validate DeepSeek configuration
     ai_provider = getattr(secrets, "ai_provider", "openai")
     check_string(ai_provider, "ai_provider", ["openai", "deepseek", "gemini"])

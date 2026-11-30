@@ -38,7 +38,14 @@ sort_by = ""                       # "Most recent", "Most relevant" or ("" to no
 date_posted = "Past 24 hours"         # "Any time", "Past month", "Past week", "Past 24 hours" or ("" to not select)
 salary = ""                        # "$40,000+", "$60,000+", "$80,000+", "$100,000+", "$120,000+", "$140,000+", "$160,000+", "$180,000+", "$200,000+"
 
-easy_apply_only = True             # True or False, Note: True or False are case-sensitive
+# Application Mode Selection (Easy Apply vs Normal/External Apply):
+# 1. To apply ONLY to Easy Apply jobs: set easy_apply_only = True, normal_apply = False
+# 2. To apply ONLY to Normal/External jobs: set easy_apply_only = False, normal_apply = True, normal_apply_only = True
+# 3. To apply to BOTH Easy Apply & Normal/External jobs: set easy_apply_only = False, normal_apply = True, normal_apply_only = False
+easy_apply_only = False             # True or False, Note: True or False are case-sensitive
+normal_apply = True               # True or False (if True & easy_apply_only is False, enables clicking normal 'Apply' button)
+normal_apply_only = False          # True or False (if True, skips Easy Apply jobs and only applies to Normal/External jobs)
+
 
 experience_level = ["Internship", "Entry level", "Associate"]              # (multiple select) "Internship", "Entry level", "Associate", "Mid-Senior level", "Director", "Executive"
 job_type = ["Full-time"]                      # (multiple select) "Full-time", "Part-time", "Contract", "Temporary", "Volunteer", "Internship", "Other"

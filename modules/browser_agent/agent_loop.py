@@ -19,6 +19,13 @@ def _ai_complete(ai_client, conversation: list, stream: bool = False) -> str:
     Falls back to openaiConnections.ai_completion for legacy compatibility.
     """
     try:
+        try:
+            from modules.ai.router import ai_completion_with_fallback
+            res = ai_completion_with_fallback("browser_agent", conversation, stream=stream)
+            if res is not None:
+                return res
+        except Exception:
+            pass
         from modules.ai.openaiConnections import ai_completion
         return ai_completion(ai_client, conversation, stream=stream)
     except Exception as e:

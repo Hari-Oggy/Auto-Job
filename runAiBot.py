@@ -234,19 +234,24 @@ def set_search_location() -> None:
     if search_location.strip():
         try:
             print_lg(f'Setting search location as: "{search_location.strip()}"')
-            search_location_ele = try_xp(driver, ".//input[@aria-label='City, state, or zip code'and not(@disabled)]", False) #  and not(@aria-hidden='true')]")
-            text_input(actions, search_location_ele, search_location, "Search Location")
-        except ElementNotInteractableException:
-            try_xp(driver, ".//label[@class='jobs-search-box__input-icon jobs-search-box__keywords-label']")
-            actions.send_keys(Keys.TAB, Keys.TAB).perform()
-            actions.key_down(Keys.CONTROL).send_keys("a").key_up(Keys.CONTROL).perform()
-            actions.send_keys(search_location.strip()).perform()
-            sleep(2)
-            actions.send_keys(Keys.ENTER).perform()
-            try_xp(driver, ".//button[@aria-label='Cancel']")
-        except Exception as e:
-            try_xp(driver, ".//button[@aria-label='Cancel']")
-            print_lg("Failed to update search location, continuing with default location!", e)
+            search_location_ele = try_xp(driver, ".//input[@aria-label='City, state, or zip code' and not(@disabled)]", False)
+            if not search_location_ele:
+                search_location_ele = try_xp(driver, ".//input[contains(@id, 'jobs-search-box-location') or contains(@class, 'jobs-search-box__input--location') or contains(@aria-label, 'City') or contains(@aria-label, 'location')]", False)
+            if search_location_ele:
+                text_input(actions, search_location_ele, search_location, "Search Location")
+            else:
+                raise ElementNotInteractableException("Search location input element not found via selectors")
+        except (ElementNotInteractableException, Exception):
+            try:
+                try_xp(driver, ".//label[@class='jobs-search-box__input-icon jobs-search-box__keywords-label']")
+                actions.send_keys(Keys.TAB, Keys.TAB).perform()
+                actions.key_down(Keys.CONTROL).send_keys("a").key_up(Keys.CONTROL).perform()
+                actions.send_keys(search_location.strip()).perform()
+                sleep(2)
+                actions.send_keys(Keys.ENTER).perform()
+                try_xp(driver, ".//button[@aria-label='Cancel']")
+            except Exception as e:
+                print_lg("Failed to update search location, continuing with default location!", e)
 
 
 def apply_filters() -> None:
@@ -273,7 +278,8 @@ def apply_filters() -> None:
         multi_sel_noWait(driver, on_site)
         if job_type or on_site: buffer(recommended_wait)
 
-        if easy_apply_only: boolean_button_click(driver, actions, "Easy Apply")
+        normal_apply_only_cfg = getattr(__import__('config.search', fromlist=['normal_apply_only']), 'normal_apply_only', False)
+        if easy_apply_only and not normal_apply_only_cfg: boolean_button_click(driver, actions, "Easy Apply")
         
         multi_sel_noWait(driver, location)
         multi_sel_noWait(driver, industry)
@@ -303,7 +309,7 @@ def apply_filters() -> None:
 
     except Exception as e:
         print_lg("Setting the preferences failed!")
-        pyautogui.confirm(f"Faced error while applying filters. Please make sure correct filters are selected, click on show results and click on any button of this dialog, I know it sucks. Can't turn off Pause after search when error occurs! ERROR: {e}", ["Doesn't look good, but Continue XD", "Look's good, Continue"])
+        pyautogui.confirm(f"Faced error while applying filters. Please make sure correct filters are selected, click on show results and click on any button of this dialog, I know it sucks. Can't turn off Pause after search when error occurs! ERROR: {e}", "Filters Error", ["Doesn't look good, but Continue XD", "Look's good, Continue"])
         # print_lg(e)
 
 
@@ -684,7 +690,7 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
                 elif 'zip' in label or 'postal' in label or 'code' in label: answer = zipcode
                 elif 'country' in label: answer = country
                 else: answer = answer_common_questions(label,answer)
-                ##> ------ Yang Li : MARKYangL - Feature ------
+              
                 if answer == "":
                     if use_AI and aiClient:
                         try:
@@ -731,7 +737,7 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
                 if 'summary' in label: answer = linkedin_summary
                 elif 'cover' in label: answer = cover_letter
                 if answer == "":
-                ##> ------ Yang Li : MARKYangL - Feature ------
+              
                     if use_AI and aiClient:
                         try:
                             if ai_provider.lower() == "openai":
@@ -802,11 +808,13 @@ def external_apply(pagination_element: WebElement, job_id: str, job_link: str, r
     Function to open new tab and save external job application links
     '''
     global tabs_count, dailyEasyApplyLimitReached
-    if easy_apply_only:
+    normal_apply_cfg = getattr(__import__('config.search', fromlist=['normal_apply']), 'normal_apply', not easy_apply_only)
+    normal_apply_only_cfg = getattr(__import__('config.search', fromlist=['normal_apply_only']), 'normal_apply_only', False)
+    if easy_apply_only and not (normal_apply_cfg or normal_apply_only_cfg):
         try:
             if "exceeded the daily application limit" in driver.find_element(By.CLASS_NAME, "artdeco-inline-feedback__message").text: dailyEasyApplyLimitReached = True
         except: pass
-        print_lg("Easy apply failed I guess!")
+        print_lg("Easy apply failed or normal_apply is disabled! Skipping external apply.")
         if pagination_element != None: return True, application_link, tabs_count
     try:
         wait.until(EC.element_to_be_clickable((By.XPATH, ".//button[contains(@class,'jobs-apply-button') and contains(@class, 'artdeco-button--3')]"))).click() # './/button[contains(span, "Apply") and not(span[contains(@class, "disabled")])]'
@@ -1078,7 +1086,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
 
                     
                     if use_AI and description != "Unknown":
-                        ##> ------ Yang Li : MARKYangL - Feature ------
+                      
                         try:
                             if ai_provider.lower() == "openai":
                                 skills = ai_extract_skills(aiClient, description)
@@ -1155,6 +1163,16 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                                         except: pass
                         except:
                             pass
+                    normal_apply_only_cfg = getattr(__import__('config.search', fromlist=['normal_apply_only']), 'normal_apply_only', False)
+                    normal_apply_cfg = getattr(__import__('config.search', fromlist=['normal_apply']), 'normal_apply', not easy_apply_only)
+                    if is_easy_apply and normal_apply_only_cfg:
+                        print_lg(f'Skipping "{title} | {company}" job because normal_apply_only is set to True (skipping Easy Apply). Job ID: {job_id}')
+                        skip_count += 1
+                        continue
+                    if not is_easy_apply and easy_apply_only and not (normal_apply_cfg or normal_apply_only_cfg):
+                        print_lg(f'Skipping "{title} | {company}" job because normal_apply is disabled and easy_apply_only is True. Job ID: {job_id}')
+                        skip_count += 1
+                        continue
                     if is_easy_apply:
                         try: 
                             try:
@@ -1333,7 +1351,7 @@ def main() -> None:
         if use_AI:
             if ai_provider == "openai":
                 aiClient = ai_create_openai_client()
-            ##> ------ Yang Li : MARKYangL - Feature ------
+          
             # Create DeepSeek client
             elif ai_provider == "deepseek":
                 aiClient = deepseek_create_client()
@@ -1382,18 +1400,18 @@ def main() -> None:
         print_lg("Irrelevant jobs skipped:        {}\n".format(skip_count))
         if randomly_answered_questions: print_lg("\n\nQuestions randomly answered:\n  {}  \n\n".format(";\n".join(str(question) for question in randomly_answered_questions)))
         quotes = choice([
-            "Never quit. You're one step closer than before. - Sai Vignesh Golla", 
-            "All the best with your future interviews, you've got this. - Sai Vignesh Golla", 
-            "Keep up with the progress. You got this. - Sai Vignesh Golla", 
-            "If you're tired, learn to take rest but never give up. - Sai Vignesh Golla",
-            "Success is not final, failure is not fatal, It is the courage to continue that counts. - Winston Churchill (Not a sponsor)",
-            "Believe in yourself and all that you are. Know that there is something inside you that is greater than any obstacle. - Christian D. Larson (Not a sponsor)",
-            "Every job is a self-portrait of the person who does it. Autograph your work with excellence. - Jessica Guidobono (Not a sponsor)",
-            "The only way to do great work is to love what you do. If you haven't found it yet, keep looking. Don't settle. - Steve Jobs (Not a sponsor)",
+            "Never quit. You're one step closer than before. -Hari", 
+            "All the best with your future interviews, you've got this. -Hari", 
+            "Keep up with the progress. You got this. -Hari", 
+            "If you're tired, learn to take rest but never give up. -Hari",
+            "Success is not final, failure is not fatal, It is the courage to continue that counts. - (Not a sponsor)",
+            "Believe in yourself and all that you are. Know that there is something inside you that is greater than any obstacle. -  (Not a sponsor)",
+            "Every job is a self-portrait of the person who does it. Autograph your work with excellence. -  (Not a sponsor)",
+            "The only way to do great work is to love what you do. If you haven't found it yet, keep looking. Don't settle. -  (Not a sponsor)",
             "Opportunities don't happen, you create them. - Chris Grosser (Not a sponsor)",
-            "The road to success and the road to failure are almost exactly the same. The difference is perseverance. - Colin R. Davis (Not a sponsor)",
-            "Obstacles are those frightful things you see when you take your eyes off your goal. - Henry Ford (Not a sponsor)",
-            "The only limit to our realization of tomorrow will be our doubts of today. - Franklin D. Roosevelt (Not a sponsor)",
+            "The road to success and the road to failure are almost exactly the same. The difference is perseverance. - (Not a sponsor)",
+            "Obstacles are those frightful things you see when you take your eyes off your goal. (Not a sponsor)",
+            "The only limit to our realization of tomorrow will be our doubts of today. -  (Not a sponsor)",
             ])
         sponsors = "Be the first to have your name here!"
         timeSaved = (easy_applied_count * 80) + (external_jobs_count * 20) + (skip_count * 10)
@@ -1408,7 +1426,7 @@ def main() -> None:
             msg = "NOTE: IF YOU HAVE MORE THAN 10 TABS OPENED, PLEASE CLOSE OR BOOKMARK THEM!\n\nOr it's highly likely that application will just open browser and not do anything next time!" 
             pyautogui.alert(msg,"Info")
             print_lg("\n"+msg)
-        ##> ------ Yang Li : MARKYangL - Feature ------
+      
         if use_AI and aiClient:
             try:
                 if ai_provider.lower() == "openai":

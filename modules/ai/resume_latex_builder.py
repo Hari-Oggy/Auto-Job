@@ -405,6 +405,11 @@ def generate_rendercv_resume(
     prompt = f"""{system_prompt}
 
 ---
+CRITICAL DIRECTIVE — WORK EXPERIENCE vs. PROJECTS:
+1. If CANDIDATE_INFO does not explicitly state formal employment at a real company, DO NOT generate an `experience` section at all.
+2. DO NOT fabricate company names (e.g., Acme, Tech Solutions, Freelance) and DO NOT convert academic/personal projects into `ExperienceEntry` (`company`, `position`).
+3. If the candidate is a student/fresher or only has project work, omit `experience` entirely and list all projects under `projects` (`NormalEntry`). Having `education -> projects -> skills` is 100% correct and preferred.
+
 CANDIDATE_INFO:
 {user_information_all}
 
@@ -463,7 +468,8 @@ PREFERENCES:
         print_lg(f"[RenderCV] Saved YAML to {yaml_file} (archived: {archived_yaml}). Rendering...")
 
         cmd = ["uv", "run", "rendercv", "render", "tailored_resume.yaml"]
-        subprocess.run(cmd, cwd=output_dir, check=True, capture_output=True)
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+        subprocess.run(cmd, cwd=output_dir, check=True, capture_output=True, env=env)
 
         # Find the generated PDF and archive a timestamped copy
         for root, dirs, files in os.walk(output_dir):
